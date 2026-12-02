@@ -119,6 +119,36 @@ await mountAxonometra(target, { store: memoryStore(), signals });
 signals.set("sensor.fuel", "61");
 ```
 
+### A boat's Signal K server
+
+`signalK({ url })` reads a Signal K server's delta stream directly and keeps the boat's live state by Signal K
+path. Each value is in the SI units Signal K sends, with what the server's metadata says about the path: its
+`units`, its `displayName` and the alert `zone` the value is in. A dropped connection is retried, waiting 1 s and
+then twice as long each time up to 30 s (`retry: { first, longest }`); meanwhile the last values are kept and
+marked `stale`.
+
+```js
+import { signalK } from "@axonometra/editor";
+
+const boat = signalK({ url: "http://localhost:3000", paths: ["tanks.*", "propulsion.*"] });
+boat.subscribe((changed) => {
+  for (const path of changed) {
+    const { value, units, zone, stale } = boat.get(path);
+    console.log(path, value, units, zone?.state ?? "", stale ? "(stale)" : "");
+  }
+});
+```
+
+| Option | Meaning |
+|---|---|
+| `url` | The server, `http(s)://host:port` (or its stream's `ws(s)://` URL). |
+| `paths` | The paths to follow: names or patterns (`*` matches any run of characters), or `{ path, period, minPeriod, policy }` rows as Signal K takes them. Default `["*"]`, everything about the boat. `scope(paths)` changes them later. |
+| `token` | An access token, for a server with security on. |
+
+`status()` is `"connecting"`, `"open"` or `"closed"` (after `close()`), and `onStatus(listener)` follows it.
+`self()` is the boat's context on the server, from its hello. `vesselStore()` is the same state without a
+connection, for a source of your own: give it Signal K deltas with `apply(delta)`.
+
 ## A host of your own
 
 `mountAxonometra` is built on `createHass(options)`, which answers the engine's calls from a store and a signal

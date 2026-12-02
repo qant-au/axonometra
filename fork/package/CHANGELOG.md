@@ -17,6 +17,10 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 - A vessel plan's recipe (`vessel.hull`) may name a plate hull, a hull in the Ship-D parameterisation or
   a parametric hull, and may carry a RIB's tube, foils and bulbs. Plans saved with a plate hull open as
   before.
+- `signalK({ url, paths?, token?, retry? })`: a boat's live state read straight from a Signal K server, by
+  Signal K path, with the units, names and alert zones from the server's metadata. It retries a dropped
+  connection, marking the last values stale meanwhile, and `scope(paths)` changes what it follows.
+  `vesselStore()` is the same state for a source of your own.
 
 ## [0.8.0] - 2026-10-30
 

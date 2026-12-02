@@ -13,7 +13,11 @@ import type { HostOptions } from "./types.ts";
 export { createHass } from "./hass.ts";
 export { browserPlans, browserStore, memoryStore } from "./store.ts";
 export { staticSignals } from "./signals.ts";
+export { signalK, streamUrl } from "./signalk.ts";
+export { matchPath, vesselStore, zoneOf } from "../vessel/state.ts";
 export type { HostOptions, PlanStore, SavedPlan, SavedPlans, SignalSource } from "./types.ts";
+export type { SignalKOptions, SignalKPath, SignalKSocket, SignalKStatus, SignalKVessel } from "./signalk.ts";
+export type { AlarmState, PathMeta, PathState, SignalKDelta, VesselState, VesselStore, Zone } from "../vessel/state.ts";
 
 export interface MountOptions extends HostOptions {
   /** URL of the engine's main bundle (axonometra.js). Default: beside this file. */
