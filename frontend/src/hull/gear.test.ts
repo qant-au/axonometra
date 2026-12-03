@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fittingGeometry, gearParts, legGeometry, podGeometry, propellerGeometry, seaChestGeometry, shaftGeometry, shaftPoint, sonarDrop, sonarGeometry, tunnelGeometry, windowGeometry, type GearPart, type ShaftSpec } from "./gear.ts";
+import { fittingGeometry, gearParts, legGeometry, podGeometry, propellerDiscs, propellerGeometry, seaChestGeometry, shaftGeometry, shaftPoint, sonarDrop, sonarGeometry, tunnelGeometry, windowGeometry, type Drawn, type ShaftSpec } from "./gear.ts";
 import { ringsMesh, meshVolume } from "./mesh.ts";
 import { bottomPoint, sidePoint, type PartGeometry, type Vec3 } from "./parts.ts";
 import { PLATE_FISHING_6_5, plateHull } from "./plate.ts";
@@ -8,10 +8,10 @@ import { halfAt, sheerAt } from "./sections.ts";
 
 // The 6.5 m plate boat's hull: about 0.36 m of draft, hard chines.
 const [body] = plateHull(PLATE_FISHING_6_5).bodies;
-const points = (g: PartGeometry | GearPart[]): Vec3[] => (Array.isArray(g) ? g.flatMap((p) => p.geometry.rings.flat()) : g.rings.flat());
+const points = (g: PartGeometry | Drawn[]): Vec3[] => (Array.isArray(g) ? g.flatMap((p) => p.geometry.rings.flat()) : g.rings.flat());
 const range = (ps: Vec3[], axis: 0 | 1 | 2) => [Math.min(...ps.map((p) => p[axis])), Math.max(...ps.map((p) => p[axis]))];
 const near = (a: number, b: number, eps: number, what: string) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} against ${b}`);
-const of = (parts: GearPart[], kind: GearPart["kind"]) => parts.filter((p) => p.kind === kind);
+const of = (parts: Drawn[], kind: Drawn["kind"]) => parts.filter((p) => p.kind === kind);
 /** How far the furthest of the points is from a level axis along her length. */
 const round = (ps: Vec3[], y: number, z: number) => Math.max(...ps.map((p) => Math.hypot(p[1] - y, p[2] - z)));
 
@@ -35,9 +35,8 @@ test("gear: a propeller is its boss and its blades, reaching exactly to its diam
 
 test("gear: a shaft runs from its propeller up to the gearbox, the propeller turned to its line, a strut down to it from the bottom", () => {
   const s: ShaftSpec = { hub: [0.6, -0.62, 0], angle: 10, length: 1.6, diameter: 0.03, propeller: { diameter: 0.36, blades: 3 } };
-  const parts = shaftGeometry(body, s, 2);
+  const parts = shaftGeometry(body, s);
   assert.deepEqual([of(parts, "shaft").length, of(parts, "propeller").length, of(parts, "strut").length], [1, 4, 1]);
-  assert.ok(parts.every((p) => p.index === 2));
   const end = shaftPoint(s, 1.6);
   near(end[0], 0.6 + 1.6 * Math.cos((10 * Math.PI) / 180), 1e-12, "the gearbox end, along");
   near(end[1], -0.62 + 1.6 * Math.sin((10 * Math.PI) / 180), 1e-12, "and up");
@@ -65,7 +64,7 @@ test("gear: a pod hangs under the bottom on its leg, its propellers on the pod's
   assert.deepEqual([of(parts, "pod").length, of(parts, "propeller").length], [2, 5]);
   near(range(points(of(parts, "pod")), 1)[1], top[1], 1e-9, "the leg's top on her bottom");
   near(range(points(of(parts, "pod")), 1)[0], top[1] - 0.3 - 0.08, 1e-6, "the pod's underside, half its diameter under the axis");
-  const hubs = (ps: GearPart[]) => of(ps, "propeller").filter((_, i) => i % 5 === 0).map((b) => range(points(b.geometry), 0).reduce((s, v) => s + v / 2, 0));
+  const hubs = (ps: Drawn[]) => of(ps, "propeller").filter((_, i) => i % 5 === 0).map((b) => range(points(b.geometry), 0).reduce((s, v) => s + v / 2, 0));
   assert.ok(hubs(parts)[0] < 1 - 0.3, "pushing, aft of the pod");
   near(round(points(of(parts, "propeller")), top[1] - 0.3, top[2]), 0.15, 1e-9, "the tips, on the diameter round the pod's axis");
   const twin = podGeometry(body, { ...p, twin: true, ahead: true });
@@ -76,8 +75,8 @@ test("gear: a pod hangs under the bottom on its leg, its propellers on the pod's
 });
 
 test("gear: a sterndrive's leg hangs on the transom, its propellers on the axis aft of it", () => {
-  const parts = legGeometry({ at: [0, -0.05, 0.4], drop: 0.45, reach: 0.6, propeller: { diameter: 0.36, blades: 3 } }, 1);
-  assert.deepEqual([of(parts, "leg").length, of(parts, "propeller").length, parts[0].index], [2, 4, 1]);
+  const parts = legGeometry({ at: [0, -0.05, 0.4], drop: 0.45, reach: 0.6, propeller: { diameter: 0.36, blades: 3 } });
+  assert.deepEqual([of(parts, "leg").length, of(parts, "propeller").length], [2, 4]);
   const prop = points(of(parts, "propeller"));
   near(round(prop, -0.5, 0.4), 0.18, 1e-9, "the tips, on the diameter round the axis below the mounting");
   assert.ok(range(prop, 0)[1] < -0.5 && range(prop, 0)[0] > -0.7, "aft of the transom by its reach");
@@ -100,10 +99,10 @@ test("gear: a thruster's tunnel runs from skin to skin at its axis, and only whe
 
 test("gear: a fitting is its flange on the skin, an intake's or a discharge's seacock standing on it inside her", () => {
   const at = bottomPoint(body, 2, 0.4)!;
-  const intake = fittingGeometry(body, { kind: "intake", where: { x: 2, off: 0.4 }, diameter: 0.05 }, 3);
-  assert.deepEqual(intake.map((p) => [p.kind, p.index]), [["fitting", 3], ["seacock", 3]]);
+  const intake = fittingGeometry(body, { kind: "intake", where: { x: 2, off: 0.4 }, diameter: 0.05 });
+  assert.deepEqual(intake.map((p) => p.kind), ["fitting", "seacock"]);
   // how far each reaches from the skin along its outward normal: the flange out of her, the seacock into her
-  const along = (g: GearPart) => points(g.geometry).map((p) => p.reduce((s, v, i) => s + (v - at.point[i]) * at.normal[i], 0));
+  const along = (g: Drawn) => points(g.geometry).map((p) => p.reduce((s, v, i) => s + (v - at.point[i]) * at.normal[i], 0));
   near(Math.max(...along(intake[0])), 0.006, 1e-9, "the flange stands proud");
   near(Math.min(...along(intake[0])), 0, 1e-9, "from the skin");
   near(Math.min(...along(intake[1])), -0.125, 1e-9, "the seacock, two and a half diameters in");
@@ -123,7 +122,7 @@ test("gear: a sonar's column is drawn up into its trunk, or lowered out of it by
   near(down[1], skin + 0.2, 1e-12, "its top still in the trunk");
   assert.deepEqual([sonarDrop(s), sonarDrop({ ...s, deployed: 0.5 }), sonarDrop({ ...s, deployed: 7 })], [0, 0.2, 0.4]);
   // the trunk is wider than what it takes
-  const wide = (g: GearPart) => range(points(g.geometry), 0)[1] - range(points(g.geometry), 0)[0];
+  const wide = (g: Drawn) => range(points(g.geometry), 0)[1] - range(points(g.geometry), 0)[0];
   const parts = sonarGeometry(body, s);
   assert.ok(wide(parts[0]) > wide(parts[1]) && Math.abs(wide(parts[1]) - 0.2) < 1e-12);
   assert.deepEqual(sonarGeometry(body, { ...s, off: 5 }), []);
@@ -160,26 +159,46 @@ test("gear: a window's pane lies on her side and follows it; a porthole is round
   assert.equal(windowGeometry(body, { ...w, x: 6.4 }), null, "past her bow");
 });
 
-test("gear: a hull's parts are those the recipe gives it, each numbered among its kind", () => {
-  const propeller = { diameter: 0.36, blades: 3 };
-  const gear = {
-    shafts: [
-      { hub: [0.6, -0.62, -0.4] as Vec3, angle: 10, length: 1.6, diameter: 0.03, propeller },
-      { hub: [0.6, -0.62, 0.4] as Vec3, angle: 10, length: 1.6, diameter: 0.03, propeller },
-      { hub: [0.6, -0.62, 0] as Vec3, angle: 10, length: 1.6, diameter: 0.03, propeller, hull: 1 },
-    ],
-    rudders: [{ root: [0.3, -0.3, 0] as Vec3, rootChord: 0.3, tipChord: 0.2, span: 0.4 }],
-    thrusters: [{ x: 4.5, y: -0.12, diameter: 0.11 }, { x: 4.5, y: -9, diameter: 0.11 }],
-    fins: [{ root: [3, -0.3, 0.6] as Vec3, rootChord: 0.4, tipChord: 0.3, span: 0.3, direction: 60 }],
-    fittings: [{ kind: "intake" as const, where: { x: 2, off: 0.4 }, diameter: 0.05 }, { kind: "transducer" as const, where: { x: 2.5, off: 0 }, diameter: 0.06 }],
-    sonars: [{ x: 3.5, off: 0.1, diameter: 0.2, stroke: 0.4, trunk: 0.6 }],
-    seaChests: [{ x: 2.5, off: 0.3, length: 0.4, width: 0.3, height: 0.25 }, { x: 2.5, off: 5, length: 0.4, width: 0.3, height: 0.25 }],
-    windows: [{ x: 2.5, y: 0.5, side: 1 as const, width: 0.8, height: 0.3 }, { x: 2.5, y: 0.5, side: -1 as const, width: 0.8, height: 0.3, hull: 1 }],
-  };
-  const port = gearParts(body, gear);
-  assert.deepEqual([...new Set(port.map((p) => `${p.kind} ${p.index}`))], ["shaft 0", "propeller 0", "strut 0", "shaft 1", "propeller 1", "strut 1", "rudder 0", "thruster 0", "fin 0", "fitting 0", "seacock 0", "fitting 1", "sonar 0", "seachest 0", "window 0"]);
-  assert.deepEqual([...new Set(gearParts(body, gear, 1).map((p) => `${p.kind} ${p.index}`))], ["shaft 0", "propeller 0", "strut 0", "window 0"], "her other hull has its own");
-  // every part lofts into a closed mesh with a volume of its own
-  for (const p of port) assert.ok(meshVolume(ringsMesh(p.geometry)) > 0, `${p.kind} ${p.index}`);
+const propeller = { diameter: 0.36, blades: 3 };
+const GEAR = {
+  shafts: [
+    { hub: [0.6, -0.62, -0.4] as Vec3, angle: 10, length: 1.6, diameter: 0.03, propeller },
+    { hub: [0.6, -0.62, 0] as Vec3, angle: 10, length: 1.6, diameter: 0.03, propeller, hull: 1 },
+    { hub: [0.6, -0.62, 0.4] as Vec3, angle: 10, length: 1.6, diameter: 0.03, propeller },
+  ],
+  rudders: [{ root: [0.3, -0.3, 0] as Vec3, rootChord: 0.3, tipChord: 0.2, span: 0.4 }],
+  thrusters: [{ x: 4.5, y: -0.12, diameter: 0.11 }, { x: 4.5, y: -9, diameter: 0.11 }],
+  fins: [{ root: [3, -0.3, 0.6] as Vec3, rootChord: 0.4, tipChord: 0.3, span: 0.3, direction: 60 }],
+  fittings: [{ kind: "intake" as const, where: { x: 2, off: 0.4 }, diameter: 0.05 }, { kind: "transducer" as const, where: { x: 2.5, off: 0 }, diameter: 0.06 }],
+  sonars: [{ x: 3.5, off: 0.1, diameter: 0.2, stroke: 0.4, trunk: 0.6 }],
+  seaChests: [{ x: 2.5, off: 5, length: 0.4, width: 0.3, height: 0.25 }, { x: 2.5, off: 0.3, length: 0.4, width: 0.3, height: 0.25 }],
+  windows: [{ x: 2.5, y: 0.5, side: 1 as const, width: 0.8, height: 0.3 }, { x: 2.5, y: 0.5, side: -1 as const, width: 0.8, height: 0.3, hull: 1 }],
+};
+
+test("gear: a hull's parts are those the recipe gives it, each naming the recipe's part it is", () => {
+  const named = (hull: number) => [...new Set(gearParts(body, GEAR, hull).map((p) => `${p.group} ${p.index} ${p.kind}`))];
+  assert.deepEqual(named(0), [
+    "shafts 0 shaft", "shafts 0 propeller", "shafts 0 strut", "shafts 2 shaft", "shafts 2 propeller", "shafts 2 strut", "rudders 0 rudder", "thrusters 0 thruster", "fins 0 fin",
+    "fittings 0 fitting", "fittings 0 seacock", "fittings 1 fitting", "sonars 0 sonar", "seaChests 1 seachest", "windows 0 window",
+  ], "the second thruster and the first sea chest are put where she has no skin, and draw nothing");
+  assert.deepEqual(named(1), ["shafts 1 shaft", "shafts 1 propeller", "shafts 1 strut", "windows 1 window"], "her other hull has its own");
   assert.deepEqual(gearParts(body, {}), []);
+  // every part lofts into a closed mesh with a volume of its own
+  for (const p of gearParts(body, GEAR)) assert.ok(meshVolume(ringsMesh(p.geometry)) > 0, `${p.group} ${p.index} ${p.kind}`);
+});
+
+test("gear: her propellers as the discs they sweep: a shaft's on its line, a pod's and a leg's level, two where they are twinned", () => {
+  const pod = { x: 1, off: 0.5, drop: 0.3, length: 0.6, diameter: 0.16, propeller: { diameter: 0.3, blades: 4 }, twin: true };
+  const leg = { at: [0, -0.05, 0.4] as Vec3, drop: 0.45, reach: 0.6, propeller };
+  const discs = propellerDiscs(body, { shafts: GEAR.shafts, pods: [pod, { ...pod, off: 5 }], legs: [leg] });
+  assert.deepEqual(discs.map((d) => [d.group, d.index, d.angle, d.diameter]), [["shafts", 0, 10, 0.36], ["shafts", 2, 10, 0.36], ["pods", 0, 0, 0.3], ["pods", 0, 0, 0.3], ["legs", 0, 0, 0.36]]);
+  assert.deepEqual(discs[0].hub, [0.6, -0.62, -0.4]);
+  const top = bottomPoint(body, 1, 0.5)!.point;
+  // the pod's two, a boss apart aft of it, on the axis its drop below her bottom; the leg's its reach aft of the transom
+  assert.deepEqual(discs.slice(2, 4).map((d) => d.hub.map((v) => Math.round(v * 1e6) / 1e6)), [[0.655, Math.round((top[1] - 0.3) * 1e6) / 1e6, 0.5], [0.565, Math.round((top[1] - 0.3) * 1e6) / 1e6, 0.5]]);
+  assert.deepEqual(discs[4].hub, [-0.6, -0.5, 0.4]);
+  // each is where its drawn propeller is: the furthest of the blades from the hub is half the diameter out
+  const drawn = gearParts(body, { pods: [pod] }).filter((p) => p.kind === "propeller").flatMap((p) => points(p.geometry));
+  near(Math.max(...drawn.map((p) => Math.hypot(p[1] - discs[2].hub[1], p[2] - discs[2].hub[2]))), 0.15, 1e-9, "the pod's tips round its discs' axis");
+  assert.deepEqual(propellerDiscs(body, { shafts: GEAR.shafts }, 1).map((d) => d.index), [1]);
 });

@@ -69,8 +69,8 @@ export interface ThrusterSpec extends OnHull {
   diameter: number;
 }
 
-/** A stabiliser's fin is a foil out from her bilge; its incidence is the angle it is turned to. */
-export type FinSpec = FoilSpec & OnHull;
+/** A stabiliser's fin is a foil out from her bilge; its incidence is the angle it is turned to, its travel the most it turns either way (degrees). */
+export type FinSpec = FoilSpec & OnHull & { travel?: number };
 
 /** Where something goes through her skin: on the bottom, `off` across from the centre line, or on a side at a height. */
 export type Where = { x: number; off: number } | { x: number; y: number; side: -1 | 1 };
@@ -136,11 +136,16 @@ export interface GearSpec {
 /** What a drawn part is, for its colour and for what is measured against it. */
 export type GearKind = "propeller" | "shaft" | "strut" | "pod" | "leg" | "rudder" | "thruster" | "fin" | "fitting" | "seacock" | "sonar" | "seachest" | "window";
 
-export interface GearPart {
+/** One drawn piece of a part: a shaft is its tube, its propeller's boss and blades, and its strut. */
+export interface Drawn {
   kind: GearKind;
-  /** Which of its kind on this hull it belongs to: the first shaft's propeller and strut are all 0. */
-  index: number;
   geometry: PartGeometry;
+}
+
+/** A drawn piece and the recipe's part it belongs to: the list it is in, and where in that list. */
+export interface GearPart extends Drawn {
+  group: keyof GearSpec;
+  index: number;
 }
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -178,6 +183,8 @@ export function propellerGeometry(hub: Vec3, p: PropellerSpec): PartGeometry[] {
   return [boss, ...blades];
 }
 
+const propellers = (hubs: Vec3[], p: PropellerSpec): Drawn[] => hubs.flatMap((hub) => propellerGeometry(hub, p).map((geometry): Drawn => ({ kind: "propeller", geometry })));
+
 /** The point on a shaft's line a distance forward of its propeller's hub. */
 export function shaftPoint(s: ShaftSpec, forward: number): Vec3 {
   return [s.hub[0] + forward * Math.cos(rad(s.angle)), s.hub[1] + forward * Math.sin(rad(s.angle)), s.hub[2]];
@@ -187,50 +194,57 @@ export function shaftPoint(s: ShaftSpec, forward: number): Vec3 {
  * A shaft's parts: the shaft from the hub to the gearbox, the propeller turned to the shaft's line, and the strut
  * from the bottom down to the shaft just ahead of the propeller, where the shaft is out of the hull there.
  */
-export function shaftGeometry(body: HullBody, s: ShaftSpec, index = 0): GearPart[] {
+export function shaftGeometry(body: HullBody, s: ShaftSpec): Drawn[] {
   const r = s.diameter / 2;
-  const out: GearPart[] = [{ kind: "shaft", index, geometry: tubeGeometry({ path: [shaftPoint(s, -BOSS_LENGTH * s.propeller.diameter * 0.4), shaftPoint(s, s.length)], radius: [r, r] }, 12) }];
-  for (const g of propellerGeometry(s.hub, s.propeller)) out.push({ kind: "propeller", index, geometry: pitched(g, s.hub, s.angle) });
+  const out: Drawn[] = [{ kind: "shaft", geometry: tubeGeometry({ path: [shaftPoint(s, -BOSS_LENGTH * s.propeller.diameter * 0.4), shaftPoint(s, s.length)], radius: [r, r] }, 12) }];
+  for (const g of propellerGeometry(s.hub, s.propeller)) out.push({ kind: "propeller", geometry: pitched(g, s.hub, s.angle) });
   // the strut's bearing is a boss length ahead of the hub
   const bearing = shaftPoint(s, BOSS_LENGTH * s.propeller.diameter);
   const above = bottomPoint(body, bearing[0], bearing[2] - body.center);
   const span = above ? above.point[1] - bearing[1] : 0;
   if (span > s.diameter) {
     const chord = 4 * s.diameter;
-    out.push({ kind: "strut", index, geometry: foilGeometry({ root: [bearing[0] + chord / 2, above!.point[1], bearing[2]], rootChord: chord, tipChord: chord, span, thickness: 0.15 }, 2, 12) });
+    out.push({ kind: "strut", geometry: foilGeometry({ root: [bearing[0] + chord / 2, above!.point[1], bearing[2]], rootChord: chord, tipChord: chord, span, thickness: 0.15 }, 2, 12) });
   }
   return out;
 }
 
+/** The middles of a pod's propellers' hubs, on its end and a boss apart where there are two; none where she has no bottom for it. */
+export function podHubs(body: HullBody, p: PodSpec): Vec3[] {
+  const top = bottomPoint(body, p.x, p.off);
+  if (!top) return [];
+  const step = BOSS_LENGTH * p.propeller.diameter;
+  const end = p.ahead ? 1 : -1;
+  return Array.from({ length: p.twin ? 2 : 1 }, (_, k): Vec3 => [p.x + end * (p.length / 2 + (k + 0.5) * step), top.point[1] - p.drop, top.point[2]]);
+}
+
 /** A pod's parts: its leg from the bottom down, the pod on the propellers' axis, and its propellers. */
-export function podGeometry(body: HullBody, p: PodSpec, index = 0): GearPart[] {
+export function podGeometry(body: HullBody, p: PodSpec): Drawn[] {
   const top = bottomPoint(body, p.x, p.off);
   if (!top) return [];
   const [, y, z] = top.point;
-  const axis = y - p.drop;
   const chord = 0.6 * p.length;
-  const out: GearPart[] = [
-    { kind: "pod", index, geometry: foilGeometry({ root: [p.x + chord / 2, y, z], rootChord: chord, tipChord: 0.8 * chord, span: p.drop, thickness: 0.2 }, 2, 12) },
-    { kind: "pod", index, geometry: bulbGeometry({ nose: [p.x + p.length / 2, axis, z], length: p.length, diameter: p.diameter }, 12, 12) },
+  return [
+    { kind: "pod", geometry: foilGeometry({ root: [p.x + chord / 2, y, z], rootChord: chord, tipChord: 0.8 * chord, span: p.drop, thickness: 0.2 }, 2, 12) },
+    { kind: "pod", geometry: bulbGeometry({ nose: [p.x + p.length / 2, y - p.drop, z], length: p.length, diameter: p.diameter }, 12, 12) },
+    ...propellers(podHubs(body, p), p.propeller),
   ];
-  // the propellers on the pod's end, a boss apart where there are two
-  const step = BOSS_LENGTH * p.propeller.diameter;
-  const end = p.ahead ? 1 : -1;
-  for (let k = 0; k < (p.twin ? 2 : 1); k++) for (const g of propellerGeometry([p.x + end * (p.length / 2 + (k + 0.5) * step), axis, z], p.propeller)) out.push({ kind: "propeller", index, geometry: g });
-  return out;
+}
+
+/** The middles of a sterndrive's propellers' hubs: its reach aft of the transom, a boss apart where there are two. */
+export function legHubs(l: LegSpec): Vec3[] {
+  const step = BOSS_LENGTH * l.propeller.diameter;
+  return Array.from({ length: l.twin ? 2 : 1 }, (_, k): Vec3 => [l.at[0] - l.reach - k * step, l.at[1] - l.drop, l.at[2]]);
 }
 
 /** A sterndrive leg's parts: its housing down from the transom, the gear case on the propellers' axis, and its propellers aft. */
-export function legGeometry(l: LegSpec, index = 0): GearPart[] {
+export function legGeometry(l: LegSpec): Drawn[] {
   const [x, y, z] = l.at;
-  const axis = y - l.drop;
-  const out: GearPart[] = [
-    { kind: "leg", index, geometry: foilGeometry({ root: [x, y + 0.15 * l.drop, z], rootChord: 0.6 * l.reach, tipChord: 0.45 * l.reach, span: 1.15 * l.drop, thickness: 0.3 }, 2, 12) },
-    { kind: "leg", index, geometry: bulbGeometry({ nose: [x, axis, z], length: l.reach, diameter: BOSS * l.propeller.diameter * 1.2 }, 8, 12) },
+  return [
+    { kind: "leg", geometry: foilGeometry({ root: [x, y + 0.15 * l.drop, z], rootChord: 0.6 * l.reach, tipChord: 0.45 * l.reach, span: 1.15 * l.drop, thickness: 0.3 }, 2, 12) },
+    { kind: "leg", geometry: bulbGeometry({ nose: [x, y - l.drop, z], length: l.reach, diameter: BOSS * l.propeller.diameter * 1.2 }, 8, 12) },
+    ...propellers(legHubs(l), l.propeller),
   ];
-  const step = BOSS_LENGTH * l.propeller.diameter;
-  for (let k = 0; k < (l.twin ? 2 : 1); k++) for (const g of propellerGeometry([x - l.reach - k * step, axis, z], l.propeller)) out.push({ kind: "propeller", index, geometry: g });
-  return out;
 }
 
 /** A thruster's tunnel from skin to skin at its axis; null where the hull has no side at that height there. */
@@ -255,13 +269,13 @@ const SEACOCK = { across: 1.5, long: 2.5 };
  * A fitting's parts: its flange on the skin, and inside her the body of an intake's or a discharge's seacock,
  * standing on the fitting along the skin's normal. None where she has no skin there.
  */
-export function fittingGeometry(body: HullBody, f: FittingSpec, index = 0): GearPart[] {
+export function fittingGeometry(body: HullBody, f: FittingSpec): Drawn[] {
   const t = throughHull(body, f.kind, f.where, f.diameter, PROUD);
   if (!t) return [];
-  const out: GearPart[] = [{ kind: "fitting", index, geometry: throughHullGeometry(t, 12) }];
+  const out: Drawn[] = [{ kind: "fitting", geometry: throughHullGeometry(t, 12) }];
   if (f.kind === "intake" || f.kind === "discharge") {
     const inward = t.at.normal.map((v) => -v) as Vec3;
-    out.push({ kind: "seacock", index, geometry: throughHullGeometry({ ...t, at: { point: t.at.point, normal: inward }, diameter: SEACOCK.across * f.diameter, proud: SEACOCK.long * f.diameter }, 12) });
+    out.push({ kind: "seacock", geometry: throughHullGeometry({ ...t, at: { point: t.at.point, normal: inward }, diameter: SEACOCK.across * f.diameter, proud: SEACOCK.long * f.diameter }, 12) });
   }
   return out;
 }
@@ -275,14 +289,14 @@ export function sonarDrop(s: SonarSpec): number {
  * A sonar's parts: its trunk standing on the bottom inside her, and the transducer's column, as long as the trunk,
  * drawn up into it or lowered out of it by its stroke.
  */
-export function sonarGeometry(body: HullBody, s: SonarSpec, index = 0): GearPart[] {
+export function sonarGeometry(body: HullBody, s: SonarSpec): Drawn[] {
   const fitting = throughHull(body, "transducer", { x: s.x, off: s.off }, s.diameter, 0);
   if (!fitting) return [];
   const [x, y, z] = fitting.at.point;
   const tip = retractableTip({ fitting, stroke: s.stroke, deployed: s.deployed ?? 0 })[1];
   return [
-    { kind: "sonar", index, geometry: upright(x, z, y, y + s.trunk, 0.625 * s.diameter) },
-    { kind: "sonar", index, geometry: upright(x, z, tip, tip + s.trunk, s.diameter / 2) },
+    { kind: "sonar", geometry: upright(x, z, y, y + s.trunk, 0.625 * s.diameter) },
+    { kind: "sonar", geometry: upright(x, z, tip, tip + s.trunk, s.diameter / 2) },
   ];
 }
 
@@ -314,28 +328,46 @@ export function windowGeometry(body: HullBody, w: WindowSpec): PartGeometry | nu
   return { rings: [ring(-PROUD), ring(PROUD)] };
 }
 
-/** The recipe's parts on one of her hulls, each drawn in that hull's frame. */
+const one = (kind: GearKind, geometry: PartGeometry | null): Drawn[] => (geometry ? [{ kind, geometry }] : []);
+
+/**
+ * The recipe's parts on one of her hulls, each drawn in that hull's frame and naming the recipe's part it is. A part
+ * she has no skin for where it is put draws nothing.
+ */
 export function gearParts(body: HullBody, gear: GearSpec, hull = 0): GearPart[] {
-  const own = <T extends OnHull>(parts: T[] | undefined) => (parts ?? []).filter((p) => (p.hull ?? 0) === hull);
   const out: GearPart[] = [];
-  own(gear.shafts).forEach((s, i) => out.push(...shaftGeometry(body, s, i)));
-  own(gear.pods).forEach((p, i) => out.push(...podGeometry(body, p, i)));
-  own(gear.legs).forEach((l, i) => out.push(...legGeometry(l, i)));
-  own(gear.rudders).forEach((r, i) => out.push({ kind: "rudder", index: i, geometry: foilGeometry(r) }));
-  own(gear.thrusters).forEach((t, i) => {
-    const tunnel = tunnelGeometry(body, t);
-    if (tunnel) out.push({ kind: "thruster", index: i, geometry: tunnel });
-  });
-  own(gear.fins).forEach((f, i) => out.push({ kind: "fin", index: i, geometry: foilGeometry(f) }));
-  own(gear.fittings).forEach((f, i) => out.push(...fittingGeometry(body, f, i)));
-  own(gear.sonars).forEach((s, i) => out.push(...sonarGeometry(body, s, i)));
-  own(gear.seaChests).forEach((c, i) => {
-    const chest = seaChestGeometry(body, c);
-    if (chest) out.push({ kind: "seachest", index: i, geometry: chest });
-  });
-  own(gear.windows).forEach((w, i) => {
-    const pane = windowGeometry(body, w);
-    if (pane) out.push({ kind: "window", index: i, geometry: pane });
-  });
+  const each = <T extends OnHull>(group: keyof GearSpec, parts: T[] | undefined, draw: (part: T) => Drawn[]) =>
+    (parts ?? []).forEach((part, index) => {
+      if ((part.hull ?? 0) === hull) for (const d of draw(part)) out.push({ group, index, ...d });
+    });
+  each("shafts", gear.shafts, (s) => shaftGeometry(body, s));
+  each("pods", gear.pods, (p) => podGeometry(body, p));
+  each("legs", gear.legs, legGeometry);
+  each("rudders", gear.rudders, (r) => one("rudder", foilGeometry(r)));
+  each("thrusters", gear.thrusters, (t) => one("thruster", tunnelGeometry(body, t)));
+  each("fins", gear.fins, (f) => one("fin", foilGeometry(f)));
+  each("fittings", gear.fittings, (f) => fittingGeometry(body, f));
+  each("sonars", gear.sonars, (s) => sonarGeometry(body, s));
+  each("seaChests", gear.seaChests, (c) => one("seachest", seaChestGeometry(body, c)));
+  each("windows", gear.windows, (w) => one("window", windowGeometry(body, w)));
   return out;
+}
+
+/** A propeller as the disc it sweeps: its hub's middle, how steeply its axis climbs going forward (degrees), its diameter. */
+export interface Disc {
+  group: "shafts" | "pods" | "legs";
+  index: number;
+  hub: Vec3;
+  angle: number;
+  diameter: number;
+}
+
+/** Every propeller on one of her hulls, as its disc. */
+export function propellerDiscs(body: HullBody, gear: GearSpec, hull = 0): Disc[] {
+  const own = <T extends OnHull>(parts: T[] | undefined) => (parts ?? []).map((part, index) => ({ part, index })).filter(({ part }) => (part.hull ?? 0) === hull);
+  return [
+    ...own(gear.shafts).map(({ part, index }): Disc => ({ group: "shafts", index, hub: part.hub, angle: part.angle, diameter: part.propeller.diameter })),
+    ...own(gear.pods).flatMap(({ part, index }) => podHubs(body, part).map((hub): Disc => ({ group: "pods", index, hub, angle: 0, diameter: part.propeller.diameter }))),
+    ...own(gear.legs).flatMap(({ part, index }) => legHubs(part).map((hub): Disc => ({ group: "legs", index, hub, angle: 0, diameter: part.propeller.diameter }))),
+  ];
 }
