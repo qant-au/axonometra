@@ -70,7 +70,8 @@ export function browserStore(name = "default"): PlanStore {
  * Every plan kept in this browser, for a page that is the planner on its own. `store` is the plan being worked on:
  * the one named `current`, or with no name a new plan, which is named (after the boat, else "Plan") and kept at its
  * first save. `plans` lists the others for the start page and opens one, which then becomes the plan worked on.
- * `onCurrent` hears the name each time it changes, for the page to keep in its address.
+ * `onCurrent` hears the name each time it changes, for the page to keep in its address: a new plan's once the plan is
+ * kept under it, so that a name the page has heard can always be opened.
  */
 export function browserPlans(current: string | null = null, onCurrent?: (name: string) => void): { store: PlanStore; plans: SavedPlans } {
   let store = current === null ? null : browserStore(current);
@@ -79,8 +80,11 @@ export function browserPlans(current: string | null = null, onCurrent?: (name: s
     ((await indexedDB.databases?.()) ?? []).flatMap((d) => (d.name?.startsWith(DATABASE) ? [d.name.slice(DATABASE.length)] : []));
   const use = (name: string): PlanStore => {
     current = name;
-    onCurrent?.(name);
     return (store = browserStore(name));
+  };
+  let told = current;
+  const tell = () => {
+    if (current !== null && current !== told) onCurrent?.((told = current));
   };
   // one naming, however many saves wait for it
   let naming: Promise<PlanStore> | undefined;
@@ -96,9 +100,15 @@ export function browserPlans(current: string | null = null, onCurrent?: (name: s
   return {
     store: {
       load: async () => (store ? store.load() : null),
-      save: async (building, revision) => (await named(building)).save(building, revision),
+      save: async (building, revision) => {
+        await (await named(building)).save(building, revision);
+        tell();
+      },
       loadImage: async (id) => (store ? store.loadImage(id) : null),
-      saveImage: async (id, data) => (await named()).saveImage(id, data),
+      saveImage: async (id, data) => {
+        await (await named()).saveImage(id, data);
+        tell();
+      },
     },
     plans: {
       async list() {
@@ -111,6 +121,7 @@ export function browserPlans(current: string | null = null, onCurrent?: (name: s
         const plan = await browserStore(id).load();
         if (!plan) throw new Error(`No saved plan "${id}"`);
         use(id);
+        tell();
         return plan.building;
       },
     },

@@ -96,7 +96,8 @@ that was opened.
 
 `browserPlans(current?, onCurrent?)` is both halves for a page with no server: `store` is the plan being
 worked on (the one named `current`, or a new plan that is named and kept at its first save) and `plans` is
-every plan saved in the browser. `onCurrent` hears the name whenever it changes.
+every plan saved in the browser. `onCurrent` hears the name whenever it changes: a new plan's once
+the plan is kept under it.
 
 ```js
 import { mountAxonometra, browserPlans } from "@axonometra/editor";
