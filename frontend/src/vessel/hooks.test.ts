@@ -13,6 +13,14 @@ test("the 3D view draws a vessel plan's hull, and the build makes its bundle", (
   for (const hook of ['entryPoints: ["src/vessel/entry.ts"]', "viewerConfig.define.__FP3D_VESSEL_HASH__ = ", '"axonometra-vessel.js": ']) assert.ok(build.includes(hook), `build.mjs: ${hook}`);
 });
 
+test("a vessel plan's 3D view may turn under her hull", () => {
+  assert.ok(read("../viewer/viewer3d.ts").includes("maxPhi: () => this.vessel.maxPhi,"), "viewer3d.ts: the vessel layer gives the view's lower limit");
+  const controls = read("../viewer/controls.ts");
+  assert.ok(controls.includes("maxPhi?(): number | undefined;"), "controls.ts: the limit is the owner's to give");
+  assert.equal(controls.split("this.events.maxPhi?.() ?? MAX_PHI").length, 3, "controls.ts: a drag and its inertia are both held to it");
+  assert.ok(controls.includes("(lean < 0 ? Math.min(-0.35, lean) : Math.max(0.35, lean))"), "controls.ts: a pan from under the horizon follows the pointer");
+});
+
 test("an empty planner opens the first-run wizard, and the build makes its bundle", () => {
   const panel = read("../panel.ts");
   for (const hook of ['import { firstRunLabel, loadWizard, savedPlans } from "./load-wizard.ts";', "if (b && !b.floors.length && this.isAdmin && !this.firstRunShown) {", "m.openFirstRun(", "this.renderRoot,", "this.hass ? savedPlans(this.hass) : null,","data-first-run @click=${() => this.openFirstRun()}"]) assert.ok(panel.includes(hook), `panel.ts: ${hook}`);

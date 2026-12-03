@@ -2751,6 +2751,7 @@ export class FloorplanViewer {
         if (hit && !("entity" in hit) && hit.roomId) this.options.onRoomDoubleTap!(hit.floorId, hit.roomId);
         else this.options.onBack?.();
       },
+      maxPhi: () => this.vessel.maxPhi,
     });
   }
 

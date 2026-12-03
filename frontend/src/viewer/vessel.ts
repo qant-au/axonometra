@@ -11,9 +11,13 @@ import { vesselOf, type Weighted } from "../vessel/spec.ts";
 
 const WATER = 0x1d4e7a;
 const EDGE = 0x37e0ff;
+/** How far down the view of a vessel plan may turn: as near to straight up from under her as it may come to straight down. */
+const UNDER = Math.PI - 0.12;
 
 export class VesselLayer {
   readonly group = new Group();
+  /** A vessel plan's view may turn under her, to see what is fixed to her hull; a building's stays above its ground (controls.ts). */
+  maxPhi: number | undefined;
   private key = "";
   private readonly redraw: () => void;
 
@@ -24,6 +28,7 @@ export class VesselLayer {
   /** Show the hull of the plan's vessel (nothing for a building); a changed recipe or a moved weight is drawn anew. */
   async set(building: unknown): Promise<void> {
     const spec = vesselOf(building);
+    this.maxPhi = spec ? UNDER : undefined;
     // with masses on, every item on the decks counts (its default mass when none is entered), so any of them can move her;
     // a marine item is followed either way, for what it stands on under the sole is drawn from where it is (vessel/bearers.ts)
     const floors = (building as { floors?: { elevation: number; furniture: (Weighted & { type: string; x: number; z: number; w: number; d: number; h: number; rotation: number; mount_y?: number | null })[] }[] }).floors ?? [];

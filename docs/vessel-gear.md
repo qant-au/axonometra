@@ -5,6 +5,9 @@ rudders, a keel, thruster tunnels, stabiliser fins, through-hull fittings, trans
 sonar, sea chests and the windows in her sides. It is kept in her plan's recipe as `vessel.gear`,
 drawn with her in 3D, proposed for a new boat, and measured where it is drawn.
 
+Most of it is under her. On a vessel plan the 3D view turns down past the horizon, to just short of
+straight up from under her, so that it can be seen where it is. A building's view stays above its ground.
+
 This page lists every rule behind the proposal and the check, each beside the place its figure is
 published. Where no published figure was found the page says so: the part is then sized from her
 geometry alone, or the rule is named as the planner's own. A proposal is a starting point for a

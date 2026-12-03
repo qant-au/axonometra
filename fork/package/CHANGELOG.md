@@ -54,6 +54,9 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   launch on pods, and the trawler with a thruster, fins, a sonar and a sea chest.
 - Every gear rule is listed beside the place its figure is published, with what is not checked, in
   `docs/vessel-gear.md`.
+- On a vessel plan the 3D view turns under her hull, to just short of straight up from below, so that her
+  gear can be seen where it is, and a pan from under her follows the pointer. A building's view stays above
+  its ground.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

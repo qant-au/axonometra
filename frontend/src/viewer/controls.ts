@@ -32,6 +32,8 @@ export interface ControlEvents {
   swipeStart?(x: number, y: number, dx: number, dy: number): boolean;
   swipeMove?(dy: number): void;
   swipeEnd?(): void;
+  /** Axonometra: how far down the view may turn (radians from straight above) where it is not MAX_PHI: under a vessel. */
+  maxPhi?(): number | undefined;
 }
 
 const HOLD_MS = 500;
@@ -226,7 +228,7 @@ export class OrbitControls {
       active = true;
     } else if (this.pointers.size === 0 && (Math.abs(this.velocity.theta) > 1e-4 || Math.abs(this.velocity.phi) > 1e-4)) {
       this.view.theta += this.velocity.theta;
-      this.view.phi = clamp(this.view.phi + this.velocity.phi, MIN_PHI, MAX_PHI);
+      this.view.phi = clamp(this.view.phi + this.velocity.phi, MIN_PHI, this.events.maxPhi?.() ?? MAX_PHI);
       this.velocity.theta *= 0.9;
       this.velocity.phi *= 0.9;
       active = true;
@@ -358,7 +360,7 @@ export class OrbitControls {
         const dTheta = (-dx / h) * 3.2;
         const dPhi = (-dy / h) * 2.4;
         this.view.theta += dTheta;
-        this.view.phi = clamp(this.view.phi + dPhi, MIN_PHI, MAX_PHI);
+        this.view.phi = clamp(this.view.phi + dPhi, MIN_PHI, this.events.maxPhi?.() ?? MAX_PHI);
         this.velocity = { theta: dTheta, phi: dPhi };
       }
       p.x = e.clientX;
@@ -435,7 +437,9 @@ export class OrbitControls {
     const right = new Vector3(Math.cos(this.view.theta), 0, -Math.sin(this.view.theta));
     const forward = new Vector3(-Math.sin(this.view.theta), 0, -Math.cos(this.view.theta));
     this.view.target.addScaledVector(right, -dx * perPixel);
-    this.view.target.addScaledVector(forward, (dy * perPixel) / Math.max(0.35, Math.cos(this.view.phi)));
+    // Axonometra: seen from under the horizon (maxPhi) the ground runs the other way up the picture
+    const lean = Math.cos(this.view.phi);
+    this.view.target.addScaledVector(forward, (dy * perPixel) / (lean < 0 ? Math.min(-0.35, lean) : Math.max(0.35, lean)));
   }
 
   private pinchState(): { dist: number; mid: [number, number] } | null {
