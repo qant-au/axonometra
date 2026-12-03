@@ -11,7 +11,7 @@ import { ALUMINIUM } from "../hull/loads.ts";
 export const MARINE_PACK = "axonometra.marine";
 export const MARINE = `pack:${MARINE_PACK}:`;
 
-export type ComponentKind = "tank" | "engine" | "generator" | "battery" | "safety" | "deck";
+export type ComponentKind = "tank" | "engine" | "generator" | "battery" | "stabiliser" | "safety" | "deck";
 
 export type Fluid = "diesel" | "petrol" | "freshWater" | "greyWater" | "blackWater";
 
@@ -35,6 +35,8 @@ export interface ComponentRecord {
   transom?: number;
   /** An engine: its box as it comes (m), its length, breadth and height. The pack takes it from here, and so does a plan that is given its engines (wizard/equipment.ts). */
   size?: [number, number, number];
+  /** A gyro stabiliser: the heaviest boat its maker gives it (kg). */
+  boat?: number;
   /** Where a boat's data reports it: the Signal K group its own key goes under. */
   path?: string;
 }
@@ -78,6 +80,8 @@ export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
   const inboard = (mass: number, [length, breadth, height]: [number, number, number]): ComponentRecord => ({ kind: "engine", mount: "bed", mass, size: [m(length), m(breadth), m(height)], path: "propulsion" });
   const generator = (mass: number): ComponentRecord => ({ kind: "generator", mount: "bed", mass });
   const battery = (mass: number): ComponentRecord => ({ kind: "battery", mass, path: "electrical.batteries" });
+  /** A gyro stabiliser on its bed, and the boat weight its maker gives it in short tons of 2000 lb (907.18474 kg). */
+  const gyro = (mass: number, tons: number): ComponentRecord => ({ kind: "stabiliser", mount: "bed", mass, boat: Math.round(tons * 907.18474) });
   const safety = (mass: number): ComponentRecord => ({ kind: "safety", mass });
   const deck = (mass: number): ComponentRecord => ({ kind: "deck", mass });
 
@@ -116,6 +120,15 @@ export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
     generator_4kw: generator(166),
     generator_7kw: generator(263.5),
     generator_17kw: generator(422),
+
+    // Gyro stabilisers, by the angular momentum of their flywheels: Seakeeper 1, 3, 6 and 10 (seakeeper.com, each
+    // model's page and its "Technical Specifications"): 166, 249, 395 and 584 kg, and "Boat Weight: Up to" about 5.5,
+    // 10.5, 24 and 36 tons. The pages give feet, pounds and dollars and do not say which ton: it is read as the short
+    // ton, the lightest there is, so that no gyro is said to suit a boat it may not.
+    gyro_1000nms: gyro(166, 5.5),
+    gyro_3000nms: gyro(249, 10.5),
+    gyro_6000nms: gyro(395, 24),
+    gyro_10000nms: gyro(584, 36),
 
     // Batteries, 12 V. Lifeline GPL-31T, 105 Ah: 29 kg, and GPL-4DL, 210 Ah: 56.2 kg (lifelinebatteries.com).
     // Victron Lithium Smart 12,8 V 100 Ah: 14 kg (victronenergy.com, data sheet). A bank is that many of the 105 Ah

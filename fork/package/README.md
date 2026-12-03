@@ -170,8 +170,8 @@ Buildings: `family-home-two-storey`, `ranch-home-basement`, `acreage-home`, `pep
 
 ## The Marine Library
 
-A furniture pack for a boat's plan: tanks, outboards, inboard diesels, generators, batteries, safety gear and
-deck gear, each the size and weight its maker publishes. Pass it as the host's packs and its items are in
+A furniture pack for a boat's plan: tanks, outboards, inboard diesels, generators, batteries, gyro
+stabilisers, safety gear and deck gear, each the size and weight its maker publishes. Pass it as the host's packs and its items are in
 the editor's library with everything else:
 
 ```js

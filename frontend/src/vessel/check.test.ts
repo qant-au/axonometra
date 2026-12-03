@@ -7,6 +7,7 @@ import { bedHeight, boxOf, clash, footprint, insideHull, shellOf, vesselCheck, t
 import { MARINE } from "./components.ts";
 import { vesselBuilding } from "./plan.ts";
 import { vesselMounts, vesselShells } from "./shell.ts";
+import { vesselDefaults, vesselPlan } from "../wizard/flow.ts";
 import type { VesselSpec } from "./spec.ts";
 
 const spec = EXAMPLE_VESSELS["fishing-boat-6.5m"].spec;
@@ -98,6 +99,8 @@ const SIZES: Record<string, [number, number, number]> = {
   battery_agm_105ah: [0.328, 0.171, 0.236],
   inboard_21kw: [0.715, 0.485, 0.545],
   outboard_147kw: [0.9, 0.572, 1.833],
+  gyro_3000nms: [0.68, 0.688, 0.587],
+  gyro_6000nms: [0.764, 0.755, 0.621],
   anchor_10kg: [0.724, 0.365, 0.307],
 };
 /** The example boat's plan with these items on it: a marine item by its id, at the size it comes from the library. */
@@ -241,4 +244,22 @@ test("check: on a catamaran each item is held to the hull it stands in", () => {
   assert.equal(found[0].fix!.mount_y, found[1].fix!.mount_y, "her hulls are the same");
   assert.ok(bilge.elevation + found[0].fix!.mount_y! < 0);
   assert.deepEqual(check(fixed(tanks.slice(0, 2), found), cat), []);
+});
+
+test("check: her gyros alone are given boats no lighter than she is", () => {
+  // a 12 m planing cruiser displaces some 16 t at her drawn waterline
+  const of = vesselPlan(vesselDefaults("planing-cruiser")).vessel;
+  const bedded = (items: Put[]) => fixed(items, check(items, of));
+  const one: Put = { id: "a", type: "gyro_3000nms", x: 5 };
+  const found = check(bedded([one]), of);
+  assert.deepEqual(found.map((f) => [f.item, f.problem, f.rated]), [["a", "small", 9.5]], "10.5 short tons");
+  assert.ok(found[0].displaced! > 15 && found[0].displaced! < 18 && found[0].displaced === Math.round(found[0].displaced! * 10) / 10, `she displaces ${found[0].displaced} t`);
+  // two of them together are given 19 t, and one of the next size 21.8 t
+  assert.deepEqual(check(bedded([one, { id: "b", type: "gyro_3000nms", x: 6.5 }]), of), []);
+  assert.deepEqual(check(bedded([{ id: "a", type: "gyro_6000nms", x: 5 }]), of), []);
+  // with fins beside it a gyro is not alone, and is not held to her whole weight
+  const fin = { root: [6, -0.6, 1.2] as [number, number, number], rootChord: 0.6, tipChord: 0.5, span: 0.4, direction: 60, travel: 45 };
+  assert.deepEqual(vesselCheck(plan(bedded([one]), of), { ...of, gear: { ...of.gear, fins: [fin] } }), []);
+  // the example boat is far lighter than the smallest is given
+  assert.deepEqual(check(fixed([one], check([one]))), []);
 });

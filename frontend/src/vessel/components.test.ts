@@ -44,6 +44,9 @@ test("components: a marine item's default mass is its own, whatever its box, and
   assert.equal(componentMass(item("inboard_21kw")), 137);
   assert.equal(defaultMass(item("inboard_21kw", [3, 3, 3])), 137);
   assert.equal(defaultMass(item("generator_7kw")), 263.5);
+  // a gyro stabiliser weighs its maker's figure, and is given a boat in short tons: 5.5 of them are 4990 kg
+  assert.equal(defaultMass(item("gyro_3000nms")), 249);
+  assert.deepEqual([RECORDS.gyro_1000nms.kind, RECORDS.gyro_1000nms.mount, RECORDS.gyro_1000nms.boat], ["stabiliser", "bed", 4990]);
   assert.equal(defaultMass(item("battery_bank_4")), 4 * defaultMass(item("battery_agm_105ah")));
   assert.equal(componentMass({ type: "sofa", w: 2, d: 1, h: 1 }), null);
   assert.equal(defaultMass({ type: "sofa", w: 2, d: 1, h: 1 }), 60);

@@ -37,6 +37,9 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   beside each engine, or a sea chest from 12 m; a bilge discharge above her waterline; and portholes in a
   cabin boat's sides. A catamaran has a propeller, a rudder and a keel under each hull. Each size is a
   maker's or a published rule's, named beside its figure in the source.
+- The marine library has gyro stabilisers in four sizes, each with its maker's box and weight. The
+  placement list says when a boat's gyros, with no fins beside them, are together given lighter boats
+  than she displaces at her drawn waterline.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

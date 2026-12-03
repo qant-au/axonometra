@@ -45,6 +45,7 @@ const STRINGS = {
     sole: "{item} comes up through the sole",
     mount: "{item} hangs on no transom mount",
     clash: "{item} takes the space of {other}",
+    small: "{item}: her gyros are given boats to {rated} t, and she displaces {displaced} t",
     select: "Show it in the plan",
     bed: "Stand It On Her Bottom",
     hang: "Hang It On Its Mount",
@@ -55,6 +56,7 @@ const STRINGS = {
     sole: "{item} ragt durch den Boden über der Bilge",
     mount: "{item} hängt an keiner Halterung am Spiegel",
     clash: "{item} steht im Platz von {other}",
+    small: "{item}: ihre Kreisel sind für Boote bis {rated} t angegeben, sie verdrängt {displaced} t",
     select: "Im Plan zeigen",
     bed: "Auf den Rumpfboden stellen",
     hang: "An die Halterung hängen",
@@ -88,7 +90,7 @@ export function vesselCheckFields(building: unknown, hass: HomeAssistant | undef
     const item = items.get(f.item);
     // an answer for the plan before this one may name an item that has gone since
     if (!item) return [];
-    const row: ModuleField = { kind: "button", label: t[f.problem].replace("{item}", name(item)).replace("{other}", name(items.get(f.other ?? ""))), title: t.select, onTap: () => act(f.floor, f.item) };
+    const row: ModuleField = { kind: "button", label: t[f.problem].replace("{item}", name(item)).replace("{other}", name(items.get(f.other ?? ""))).replace("{rated}", String(f.rated)).replace("{displaced}", String(f.displaced)), title: t.select, onTap: () => act(f.floor, f.item) };
     return f.fix ? [row, { kind: "button", primary: true, label: f.problem === "mount" ? t.hang : t.bed, onTap: () => act(f.floor, f.item, f.fix) }] : [row];
   });
   return rows.length ? [{ kind: "heading", text: t.heading }, ...rows] : [];

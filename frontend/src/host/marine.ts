@@ -1,5 +1,5 @@
 // Axonometra: the marine library, a furniture pack the standalone host has built in: tanks, engines, generators,
-// batteries, safety gear and deck gear, as items the editor places, moves, turns and resizes like any other. It is
+// batteries, gyro stabilisers, safety gear and deck gear, as items the editor places, moves, turns and resizes like any other. It is
 // data in the pack format (docs/packs.md) and nothing else; what each item is, beyond its drawing, is kept by its type
 // in vessel/components.ts, where every size here has its source beside the item's mass.
 //
@@ -97,6 +97,15 @@ const GENERATOR: PackPart[] = [
   loft(0, 0, 0.98, 0.98, 0.96, 0.04, "white", { tw: 0.9, td: 0.9 }),
   box(0, 0.495, 0.5, 0.01, 0.2, 0.6, STEEL),
   cyl(-0.49, 0.2, 0.02, 0.12, 0.15, 0.12, "metal", { axis: "x" }),
+];
+
+/** A gyro stabiliser: its frame on the bed, and between the two bearings it tilts on the sphere its flywheel turns in. */
+const GYRO: PackPart[] = [
+  box(0, 0, 1, 1, 0, 0.1, "dark"),
+  box(0, -0.45, 0.3, 0.1, 0.1, 0.5, "metal"),
+  box(0, 0.45, 0.3, 0.1, 0.1, 0.5, "metal"),
+  ...([[0.5, 0.14, 0.1], [0.7, 0.24, 0.12], [0.8, 0.36, 0.26], [0.7, 0.62, 0.12], [0.5, 0.74, 0.1]] as const).map(([across, y, h]) => cyl(0, 0, across, across, y, h, "white")),
+  cyl(0, 0, 0.2, 0.2, 0.84, 0.16, "dark"),
 ];
 
 /** Batteries side by side: `along` by `across` of them, each its case, its lid and its two terminals. */
@@ -197,6 +206,19 @@ const items: PackItem[] = [
     { id: "generator_7kw", en: "Generator", de: "Generator", variant: "7 kW", size: [0.888, 0.559, 0.617], parts: GENERATOR },
     { id: "generator_17kw", en: "Generator", de: "Generator", variant: "17 kW", size: [1.127, 0.602, 0.698], parts: GENERATOR },
   ]),
+  ...family(
+    "gyro",
+    "tech",
+    ["stabiliser", "stabilizer", "gyro", "roll"],
+    (
+      [
+        ["1000", [0.582, 0.598, 0.403]],
+        ["3000", [0.68, 0.688, 0.587]],
+        ["6000", [0.764, 0.755, 0.621]],
+        ["10000", [0.786, 0.886, 0.604]],
+      ] as const
+    ).map(([nms, size]): Entry => ({ id: `gyro_${nms}nms`, en: "Gyro Stabiliser", de: "Kreiselstabilisator", variant: `${nms} N·m·s`, size: [...size], parts: GYRO })),
+  ),
   ...family("battery", "energy", ["battery", "power", "12 V"], [
     { id: "battery_agm_105ah", en: "Battery", de: "Batterie", variant: "AGM 105 Ah", size: [0.328, 0.171, 0.236], parts: batteries(1, 1) },
     { id: "battery_agm_210ah", en: "Battery", de: "Batterie", variant: "AGM 210 Ah", size: [0.527, 0.221, 0.22], parts: batteries(1, 1) },
@@ -268,6 +290,6 @@ export const MARINE_LIBRARY: FurniturePack = {
   name: "Marine",
   publisher: "Axonometra",
   licensee: null,
-  description: "Tanks, engines, generators, batteries, safety gear and deck gear for a plan drawn in a vessel.",
+  description: "Tanks, engines, generators, batteries, gyro stabilisers, safety gear and deck gear for a plan drawn in a vessel.",
   items,
 };

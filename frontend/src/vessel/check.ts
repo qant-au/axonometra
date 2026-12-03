@@ -2,6 +2,8 @@
 // where the box is, at its own heights and whichever way it is turned; no box drawn round the hull stands in for her.
 // With it the height that beds a box on her bottom, and whether two boxes take some of the same space.
 
+import { hydrostatics } from "../hull/hydrostatics.ts";
+import { openBodies } from "../hull/open.ts";
 import { bottomPoint } from "../hull/parts.ts";
 import { bodyRange, halfAt, sheerAt } from "../hull/sections.ts";
 import type { Floor, Furniture } from "../model.ts";
@@ -104,7 +106,9 @@ export type Problem =
   /** An outboard outside the hull that hangs on no mount. */
   | "mount"
   /** It takes some of the space of another item, or of what that one stands on. */
-  | "clash";
+  | "clash"
+  /** A gyro stabiliser: her gyros together are given lighter boats than she is, and she has no fins. */
+  | "small";
 
 /** What clears a finding: the place, turn and height to give the item. */
 export type Fix = Partial<Pick<Furniture, "x" | "z" | "rotation" | "mount_y">>;
@@ -118,6 +122,9 @@ export interface Finding {
   other?: string;
   /** Where something clears it. */
   fix?: Fix;
+  /** Too small: the boat weight her gyros are given together, and what she displaces (t). */
+  rated?: number;
+  displaced?: number;
 }
 
 interface Placed {
@@ -140,6 +147,16 @@ function shellsOf(spec: VesselSpec): Shell[] {
   const key = JSON.stringify([spec.hull, spec.open]);
   if (key !== shellsFor) [shellsFor, shellsMade] = [key, vesselShells(spec)];
   return shellsMade;
+}
+
+let displacesFor = "";
+let displaces = 0;
+
+/** What she displaces at her drawn waterline (t), measured once for as long as her hull stays as it is. */
+function displacementOf(spec: VesselSpec, shells: Shell[]): number {
+  const key = JSON.stringify([spec.hull, spec.open]);
+  if (key !== displacesFor) [displacesFor, displaces] = [key, hydrostatics({ bodies: shells.flatMap(({ open, center }) => openBodies(open).bodies.map((b) => ({ ...b, center: b.center + center }))) }).displacement];
+  return displaces;
 }
 
 /**
@@ -222,5 +239,14 @@ export function vesselCheck(building: unknown, spec: VesselSpec): Finding[] {
       if (hung.includes(placed[i]) && hung.includes(placed[j])) continue;
       if (clash(reach[i], reach[j])) say(placed[i], "clash", { other: placed[j].item.id });
     }
+
+  // her gyros alone, with no fins beside them: together they are given boats no lighter than she is. A maker gives
+  // each model its boat; that several add up is this check's own reading
+  const gyros = placed.filter((p) => p.record.boat !== undefined);
+  if (gyros.length && !spec.gear?.fins?.length) {
+    const tonnes = (kg: number) => Math.round(kg / 100) / 10;
+    const [rated, displaced] = [tonnes(gyros.reduce((sum, p) => sum + p.record.boat!, 0)), tonnes(displacementOf(spec, shells) * 1000)];
+    if (rated < displaced) say(gyros[0], "small", { rated, displaced });
+  }
   return out;
 }
