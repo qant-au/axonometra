@@ -1,12 +1,13 @@
-// What is fixed to a hull, as geometry made from a recipe: keels, propellers on their shafts, pods, sterndrive legs,
-// rudders, thruster tunnels, stabiliser fins, the fittings through her skin, a sonar, sea chests and the windows in
-// her sides.
+// What is fixed to a hull, as geometry made from a recipe: keels, propellers on their shafts (a V-drive's with its
+// unit), pods, sterndrive legs, saildrives, waterjets, rudders, thruster tunnels, stabiliser fins, the fittings through
+// her skin, a sonar, sea chests and the windows in her sides.
 // Each is a plain drawing of the kind of thing it is, at the size its recipe gives: only those sizes are measured from
 // it (a propeller's diameter, a shaft's line, a tunnel's bore), never a blade's shape. Places are in the frame of the
 // hull the part is on (m): x from the stern forward, y up from the waterline, z to starboard of that hull's centre line.
 
 import { tubeGeometry } from "./mesh.ts";
 import { bottomPoint, bulbGeometry, foilGeometry, retractableTip, sidePoint, throughHull, throughHullGeometry, type FoilSpec, type PartGeometry, type ThroughHullKind, type Vec3 } from "./parts.ts";
+import { bodyRange } from "./sections.ts";
 import type { HullBody } from "./types.ts";
 
 /** A part of a multihull is on one of her hulls, counted from port (0, and a monohull's only one). */
@@ -18,10 +19,20 @@ export interface PropellerSpec {
   /** Its diameter (m) and how many blades it has. */
   diameter: number;
   blades: number;
+  /**
+   * Which way it turns going ahead, seen from astern: clockwise, right-handed, unless it is "left". Of two on one
+   * axis the forward one is left-handed and the after one right-handed, whatever is given here (PAIR below).
+   */
+  hand?: "left";
+}
+
+/** What turns a drive: the item of her plan that is its engine, by its id. */
+export interface Driven {
+  engine?: string;
 }
 
 /** A propeller on its shaft, with the strut that carries the shaft ahead of it. */
-export interface ShaftSpec extends OnHull {
+export interface ShaftSpec extends OnHull, Driven {
   /** The middle of the propeller's hub. */
   hub: Vec3;
   /** How steeply the shaft climbs going forward (degrees), and its length from the hub to the gearbox (m). */
@@ -30,10 +41,16 @@ export interface ShaftSpec extends OnHull {
   /** The shaft's diameter (m). */
   diameter: number;
   propeller: PropellerSpec;
+  /**
+   * A V-drive: the shaft's upper end is the output of a unit that stands ahead of its engine, the engine over the
+   * shaft with its output forward. The unit's input, on the engine's line, is this far above its output, and the unit
+   * this long (m).
+   */
+  vee?: { drop: number; length: number };
 }
 
 /** A pod drive under the bottom: a leg down to a pod, and its propellers on the pod's axis. */
-export interface PodSpec extends OnHull {
+export interface PodSpec extends OnHull, Driven {
   /** Where its leg comes through the bottom: along her, and across from the centre line. */
   x: number;
   off: number;
@@ -49,7 +66,7 @@ export interface PodSpec extends OnHull {
 }
 
 /** A sterndrive's leg on the transom. */
-export interface LegSpec extends OnHull {
+export interface LegSpec extends OnHull, Driven {
   /** The middle of its mounting on the transom's outside face. */
   at: Vec3;
   /** From there down to the propellers' axis, and aft to the propeller (m). */
@@ -59,11 +76,40 @@ export interface LegSpec extends OnHull {
   twin?: boolean;
 }
 
+/** A saildrive: a leg fixed straight down through her bottom under its engine, its propeller aft of the leg's foot. */
+export interface SaildriveSpec extends OnHull, Driven {
+  /** Where its leg comes through the bottom: along her, and across from the centre line. */
+  x: number;
+  off: number;
+  /** From the bottom there down to the propeller's axis (m). */
+  drop: number;
+  propeller: PropellerSpec;
+}
+
+/**
+ * A waterjet: an intake block on her bottom inside her, the pump on its mainshaft's line, and outside her transom the
+ * nozzle that steers her and the bucket that reverses her. It has no propeller and she needs no rudder for it.
+ */
+export interface JetSpec extends OnHull, Driven {
+  /** Where its mainshaft's line comes through her transom's outside face. */
+  at: Vec3;
+  /** Inside her, forward from there: to its coupling, and to the forward end of its intake block (m). */
+  coupling: number;
+  intake: number;
+  /** The intake block's width (m). */
+  width: number;
+  /** Outside her: how far it reaches aft of the transom, and its height there (m). */
+  aft: number;
+  height: number;
+  /** Its impeller's diameter (m). */
+  impeller: number;
+}
+
 /** A keel or a skeg added under a hull: a foil, deeper than what turns behind it so that it takes the ground first. */
 export type KeelSpec = FoilSpec & OnHull;
 
-/** A rudder is a foil under the hull; its incidence is its helm. */
-export type RudderSpec = FoilSpec & OnHull;
+/** A rudder is a foil under the hull; its incidence is its helm, and its stock stands this share of its chord aft of its leading edge. */
+export type RudderSpec = FoilSpec & OnHull & { stock?: number };
 
 /** A thruster's tunnel through the hull from side to side. */
 export interface ThrusterSpec extends OnHull {
@@ -129,6 +175,8 @@ export interface GearSpec {
   shafts?: ShaftSpec[];
   pods?: PodSpec[];
   legs?: LegSpec[];
+  saildrives?: SaildriveSpec[];
+  jets?: JetSpec[];
   rudders?: RudderSpec[];
   thrusters?: ThrusterSpec[];
   fins?: FinSpec[];
@@ -139,7 +187,7 @@ export interface GearSpec {
 }
 
 /** What a drawn part is, for its colour and for what is measured against it. */
-export type GearKind = "keel" | "propeller" | "shaft" | "strut" | "pod" | "leg" | "rudder" | "thruster" | "fin" | "fitting" | "seacock" | "sonar" | "seachest" | "window";
+export type GearKind = "keel" | "propeller" | "shaft" | "strut" | "gearbox" | "pod" | "leg" | "saildrive" | "jet" | "nozzle" | "bucket" | "rudder" | "thruster" | "fin" | "fitting" | "seacock" | "sonar" | "seachest" | "window";
 
 /** One drawn piece of a part: a shaft is its tube, its propeller's boss and blades, and its strut. */
 export interface Drawn {
@@ -162,6 +210,12 @@ function pitched(g: PartGeometry, about: Vec3, degrees: number): PartGeometry {
   return { rings: g.rings.map((ring) => ring.map(turn)) };
 }
 
+/** A box between two corners, its faces square to her length. */
+function block([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3): PartGeometry {
+  const face = (x: number): Vec3[] => [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]];
+  return { rings: [face(x0), face(x1)] };
+}
+
 /** A propeller's boss as a share of its diameter, across and along, and how its blades are set: the drawing's own. */
 const BOSS = 0.18;
 const BOSS_LENGTH = 0.3;
@@ -169,7 +223,9 @@ const BLADE_SET = 65;
 
 /**
  * A propeller on a level axis along her length, its hub's middle at `hub`: the boss, tapering aft, and its blades
- * round it, each a thin foil reaching out to the diameter and set across the axis.
+ * round it, each a thin foil reaching out to the diameter and set across the axis. A blade's forward edge leads as it
+ * turns: to starboard at the top of a right-handed propeller, to port at the top of a left-handed one, which is the
+ * other's mirror image.
  */
 export function propellerGeometry(hub: Vec3, p: PropellerSpec): PartGeometry[] {
   const length = BOSS_LENGTH * p.diameter;
@@ -183,12 +239,21 @@ export function propellerGeometry(hub: Vec3, p: PropellerSpec): PartGeometry[] {
     const a = rad(direction);
     // the blade turns about its quarter chord, which stands on the hub's middle
     const root: Vec3 = [hub[0] + rootChord / 4, hub[1] - Math.cos(a) * r0, hub[2] + Math.sin(a) * r0];
-    return foilGeometry({ root, rootChord, tipChord, span: reach - r0, direction, thickness: 0.07, incidence: BLADE_SET, sweep: Math.atan2((rootChord - tipChord) / 4, reach - r0) * (180 / Math.PI) }, 4, 12);
+    return foilGeometry({ root, rootChord, tipChord, span: reach - r0, direction, thickness: 0.07, incidence: p.hand === "left" ? BLADE_SET : -BLADE_SET, sweep: Math.atan2((rootChord - tipChord) / 4, reach - r0) * (180 / Math.PI) }, 4, 12);
   });
   return [boss, ...blades];
 }
 
-const propellers = (hubs: Vec3[], p: PropellerSpec): Drawn[] => hubs.flatMap((hub) => propellerGeometry(hub, p).map((geometry): Drawn => ({ kind: "propeller", geometry })));
+/**
+ * The propellers on one axis. Two there turn opposite ways, the forward one left-handed and the after one right-handed
+ * (MerCruiser, installation manual 90-861180990, 1999: "Bravo Three - Front propeller on drive unit is always LH
+ * Rotation and rear propeller is always RH Rotation").
+ */
+function propellers(hubs: Vec3[], p: PropellerSpec): Drawn[] {
+  const fore = Math.max(...hubs.map((hub) => hub[0]));
+  const { hand: _, ...plain } = p;
+  return hubs.flatMap((hub) => propellerGeometry(hub, hubs.length < 2 ? p : hub[0] === fore ? { ...plain, hand: "left" } : plain).map((geometry): Drawn => ({ kind: "propeller", geometry })));
+}
 
 /** The point on a shaft's line a distance forward of its propeller's hub. */
 export function shaftPoint(s: ShaftSpec, forward: number): Vec3 {
@@ -210,6 +275,12 @@ export function shaftGeometry(body: HullBody, s: ShaftSpec): Drawn[] {
   if (span > s.diameter) {
     const chord = 4 * s.diameter;
     out.push({ kind: "strut", geometry: foilGeometry({ root: [bearing[0] + chord / 2, above!.point[1], bearing[2]], rootChord: chord, tipChord: chord, span, thickness: 0.15 }, 2, 12) });
+  }
+  if (s.vee) {
+    // the unit's case, from half its drop under its output to half its drop over its input: the drawing's own
+    const [x, y, z] = shaftPoint(s, s.length);
+    const { drop, length } = s.vee;
+    out.push({ kind: "gearbox", geometry: block([x, y - drop / 2, z - 0.6 * drop], [x + length, y + 1.5 * drop, z + 0.6 * drop]) });
   }
   return out;
 }
@@ -249,6 +320,72 @@ export function legGeometry(l: LegSpec): Drawn[] {
     { kind: "leg", geometry: foilGeometry({ root: [x, y + 0.15 * l.drop, z], rootChord: 0.6 * l.reach, tipChord: 0.45 * l.reach, span: 1.15 * l.drop, thickness: 0.3 }, 2, 12) },
     { kind: "leg", geometry: bulbGeometry({ nose: [x, y - l.drop, z], length: l.reach, diameter: BOSS * l.propeller.diameter * 1.2 }, 8, 12) },
     ...propellers(legHubs(l), l.propeller),
+  ];
+}
+
+/** A saildrive's leg and its gear case along her, as shares of its propeller's diameter: the drawing's own, as no maker gives them. */
+const SAIL = { chord: 0.45, gear: 0.75 };
+
+/** The middle of a saildrive's propeller's hub, aft of its leg's foot; null where she has no bottom for the leg. */
+export function saildriveHub(body: HullBody, s: SaildriveSpec): Vec3 | null {
+  const top = bottomPoint(body, s.x, s.off);
+  return top && [s.x - (SAIL.gear - 0.3) * s.propeller.diameter, top.point[1] - s.drop, top.point[2]];
+}
+
+/** A saildrive's parts: its leg from the bottom down, the gear case on the propeller's axis, and its propeller. */
+export function saildriveGeometry(body: HullBody, s: SaildriveSpec): Drawn[] {
+  const hub = saildriveHub(body, s);
+  if (!hub) return [];
+  const d = s.propeller.diameter;
+  const [, y, z] = hub;
+  return [
+    { kind: "saildrive", geometry: foilGeometry({ root: [s.x + (SAIL.chord / 2) * d, y + s.drop, z], rootChord: SAIL.chord * d, tipChord: 0.8 * SAIL.chord * d, span: s.drop, thickness: 0.2 }, 2, 12) },
+    { kind: "saildrive", geometry: bulbGeometry({ nose: [s.x + 0.3 * d, y, z], length: SAIL.gear * d, diameter: BOSS * d * 1.2 }, 8, 12) },
+    ...propellers([hub], s.propeller),
+  ];
+}
+
+/** How a waterjet is drawn round its mainshaft's line, as shares of its impeller's diameter, and where its nozzle begins along its reach aft: the drawing's own. */
+const JET = { pump: 0.6, mouth: 0.5, end: 0.35, nozzle: 0.65 };
+
+/** The corners of a waterjet's intake block on her bottom, from her transom forward; null where she has no bottom under one of them. */
+function jetFoot(body: HullBody, j: JetSpec): Vec3[] | null {
+  const from = Math.max(j.at[0], bodyRange(body)[0]) + 1e-6;
+  const off = j.at[2] - body.center;
+  const foot = ([[0, -1], [1, -1], [1, 1], [0, 1]] as const).map(([i, k]) => bottomPoint(body, i ? j.at[0] + j.intake : from, off + (k * j.width) / 2)?.point);
+  return foot.every((p) => p) ? (foot as Vec3[]) : null;
+}
+
+/**
+ * How steeply her bottom rises across a waterjet's intake (degrees): from the inner edge of the block to its outer
+ * edge, or from her centre line out for a jet on it, at the middle of the block's length. Null where she has no
+ * bottom there.
+ */
+export function jetDeadrise(body: HullBody, j: JetSpec): number | null {
+  const off = Math.abs(j.at[2] - body.center);
+  const [inner, outer] = [Math.max(0, off - j.width / 2), off + j.width / 2];
+  const [low, high] = [inner, outer].map((o) => bottomPoint(body, j.at[0] + j.intake / 2, o)?.point[1]);
+  return low === undefined || high === undefined ? null : (Math.atan2(high - low, outer - inner) * 180) / Math.PI;
+}
+
+/**
+ * A waterjet's parts: the intake block standing on her bottom up to the mainshaft's line, the pump on that line from
+ * its coupling to her transom, and outside her the housing, the nozzle and the reverse bucket raised over it. None
+ * where she has no bottom for the intake.
+ */
+export function jetGeometry(body: HullBody, j: JetSpec): Drawn[] {
+  const foot = jetFoot(body, j);
+  if (!foot) return [];
+  const [x, y, z] = j.at;
+  const d = j.impeller;
+  const top = Math.max(y, ...foot.map((p) => p[1] + 0.01));
+  const turn = x - JET.nozzle * j.aft;
+  return [
+    { kind: "jet", geometry: { rings: [foot, foot.map(([px, , pz]): Vec3 => [px, top, pz])] } },
+    { kind: "jet", geometry: tubeGeometry({ path: [[x, y, z], [x + j.coupling, y, z]], radius: [JET.pump * d, JET.pump * d] }, 12) },
+    { kind: "jet", geometry: tubeGeometry({ path: [[turn, y, z], [x, y, z]], radius: [JET.mouth * d, j.height / 2] }, 12) },
+    { kind: "nozzle", geometry: tubeGeometry({ path: [[x - j.aft, y, z], [turn, y, z]], radius: [JET.end * d, JET.mouth * d] }, 12) },
+    { kind: "bucket", geometry: block([x - j.aft, y + JET.mouth * d, z - JET.mouth * d], [turn, y + j.height / 2, z + JET.mouth * d]) },
   ];
 }
 
@@ -349,6 +486,8 @@ export function gearParts(body: HullBody, gear: GearSpec, hull = 0): GearPart[] 
   each("shafts", gear.shafts, (s) => shaftGeometry(body, s));
   each("pods", gear.pods, (p) => podGeometry(body, p));
   each("legs", gear.legs, legGeometry);
+  each("saildrives", gear.saildrives, (s) => saildriveGeometry(body, s));
+  each("jets", gear.jets, (j) => jetGeometry(body, j));
   each("rudders", gear.rudders, (r) => one("rudder", foilGeometry(r)));
   each("thrusters", gear.thrusters, (t) => one("thruster", tunnelGeometry(body, t)));
   each("fins", gear.fins, (f) => one("fin", foilGeometry(f)));
@@ -361,7 +500,7 @@ export function gearParts(body: HullBody, gear: GearSpec, hull = 0): GearPart[] 
 
 /** A propeller as the disc it sweeps: its hub's middle, how steeply its axis climbs going forward (degrees), its diameter. */
 export interface Disc {
-  group: "shafts" | "pods" | "legs";
+  group: "shafts" | "pods" | "legs" | "saildrives";
   index: number;
   hub: Vec3;
   angle: number;
@@ -375,5 +514,6 @@ export function propellerDiscs(body: HullBody, gear: GearSpec, hull = 0): Disc[]
     ...own(gear.shafts).map(({ part, index }): Disc => ({ group: "shafts", index, hub: part.hub, angle: part.angle, diameter: part.propeller.diameter })),
     ...own(gear.pods).flatMap(({ part, index }) => podHubs(body, part).map((hub): Disc => ({ group: "pods", index, hub, angle: 0, diameter: part.propeller.diameter }))),
     ...own(gear.legs).flatMap(({ part, index }) => legHubs(part).map((hub): Disc => ({ group: "legs", index, hub, angle: 0, diameter: part.propeller.diameter }))),
+    ...own(gear.saildrives).flatMap(({ part, index }) => [saildriveHub(body, part)].flatMap((hub): Disc[] => (hub ? [{ group: "saildrives", index, hub, angle: 0, diameter: part.propeller.diameter }] : []))),
   ];
 }

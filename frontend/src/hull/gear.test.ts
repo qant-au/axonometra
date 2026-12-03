@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fittingGeometry, gearParts, legGeometry, podGeometry, propellerDiscs, propellerGeometry, seaChestGeometry, shaftGeometry, shaftPoint, sonarDrop, sonarGeometry, tunnelGeometry, windowGeometry, type Drawn, type ShaftSpec } from "./gear.ts";
+import { fittingGeometry, gearParts, jetDeadrise, jetGeometry, legGeometry, podGeometry, propellerDiscs, propellerGeometry, saildriveGeometry, saildriveHub, seaChestGeometry, shaftGeometry, shaftPoint, sonarDrop, sonarGeometry, tunnelGeometry, windowGeometry, type Drawn, type JetSpec, type ShaftSpec } from "./gear.ts";
 import { ringsMesh, meshVolume } from "./mesh.ts";
 import { bottomPoint, sidePoint, type PartGeometry, type Vec3 } from "./parts.ts";
 import { PLATE_FISHING_6_5, plateHull } from "./plate.ts";
@@ -206,4 +206,109 @@ test("gear: her propellers as the discs they sweep: a shaft's on its line, a pod
   const drawn = gearParts(body, { pods: [pod] }).filter((p) => p.kind === "propeller").flatMap((p) => points(p.geometry));
   near(Math.max(...drawn.map((p) => Math.hypot(p[1] - discs[2].hub[1], p[2] - discs[2].hub[2]))), 0.15, 1e-9, "the pod's tips round its discs' axis");
   assert.deepEqual(propellerDiscs(body, { shafts: GEAR.shafts }, 1).map((d) => d.index), [1]);
+});
+
+/** Which way a drawn propeller turns going ahead: its first blade hangs straight down, where a right-handed one moves to port, so its forward edge is to port there. */
+const handOf = (propeller: PartGeometry[], hubZ: number) => (propeller[1].rings.at(-1)!.reduce((a, b) => (b[0] > a[0] ? b : a))[2] > hubZ ? "left" : "right");
+
+test("gear: a propeller is right-handed unless it is given left, which is its mirror image", () => {
+  const hub: Vec3 = [1, -0.5, 0.3];
+  const p = { diameter: 0.4, blades: 4 };
+  const right = propellerGeometry(hub, p);
+  const left = propellerGeometry(hub, { ...p, hand: "left" });
+  assert.deepEqual([handOf(right, hub[2]), handOf(left, hub[2])], ["right", "left"]);
+  // seen from astern a right-handed propeller turns clockwise: the blade standing up moves to starboard, its forward edge leading
+  const up = right[3].rings.at(-1)!;
+  assert.ok(Math.min(...up.map((q) => q[1])) > hub[1], "the third of four blades stands up");
+  assert.ok(up.reduce((a, b) => (b[0] > a[0] ? b : a))[2] > hub[2], "its forward edge to starboard");
+  // every point of the left-handed one is a point of the right-handed one seen in a mirror across her length
+  const mirrored = right.flatMap(points).map(([x, y, z]): Vec3 => [x, y, 2 * hub[2] - z]);
+  const all = left.flatMap(points);
+  assert.equal(all.length, mirrored.length);
+  for (const q of all) assert.ok(mirrored.some((m) => Math.hypot(m[0] - q[0], m[1] - q[1], m[2] - q[2]) < 1e-9), `no mirror point for ${q}`);
+  // on its shaft it keeps its hand, turned to the shaft's line
+  const s: ShaftSpec = { hub: [0.6, -0.62, 0], angle: 10, length: 1.6, diameter: 0.03, propeller: { diameter: 0.36, blades: 3, hand: "left" } };
+  assert.equal(handOf(of(shaftGeometry(body, s), "propeller").map((d) => d.geometry), 0), "left");
+  assert.equal(handOf(of(shaftGeometry(body, { ...s, propeller: { diameter: 0.36, blades: 3 } }), "propeller").map((d) => d.geometry), 0), "right");
+});
+
+test("gear: of two propellers on one axis the forward one is left-handed and the after one right-handed, whatever the recipe gives", () => {
+  const pod = { x: 1, off: 0.5, drop: 0.3, length: 0.6, diameter: 0.16, propeller: { diameter: 0.3, blades: 4 }, twin: true };
+  /** The hands of a unit's two drawn propellers, the forward one first. */
+  const hands = (parts: Drawn[], z: number) => {
+    const drawn = of(parts, "propeller").map((d) => d.geometry);
+    const two = [drawn.slice(0, 5), drawn.slice(5)].sort((a, b) => range(b.flatMap(points), 0)[1] - range(a.flatMap(points), 0)[1]);
+    return two.map((one) => handOf(one, z));
+  };
+  assert.deepEqual(hands(podGeometry(body, pod), 0.5), ["left", "right"], "pushing");
+  assert.deepEqual(hands(podGeometry(body, { ...pod, ahead: true }), 0.5), ["left", "right"], "pulling");
+  assert.deepEqual(hands(podGeometry(body, { ...pod, propeller: { ...pod.propeller, hand: "left" } }), 0.5), ["left", "right"]);
+  assert.deepEqual(hands(legGeometry({ at: [0, -0.05, 0.4], drop: 0.45, reach: 0.6, propeller: { diameter: 0.36, blades: 4 }, twin: true }), 0.4), ["left", "right"]);
+});
+
+test("gear: a V-drive's unit stands at its shaft's upper end, its input its drop above its output", () => {
+  const s: ShaftSpec = { hub: [0.6, -0.62, 0], angle: 12, length: 1.6, diameter: 0.03, propeller: { diameter: 0.36, blades: 3 }, vee: { drop: 0.246, length: 0.37 } };
+  const parts = shaftGeometry(body, s);
+  assert.deepEqual([of(parts, "shaft").length, of(parts, "propeller").length, of(parts, "gearbox").length], [1, 4, 1]);
+  const unit = points(of(parts, "gearbox"));
+  const out = shaftPoint(s, 1.6);
+  assert.deepEqual(range(unit, 0).map((v) => Math.round(v * 1e9) / 1e9), [out[0], out[0] + 0.37].map((v) => Math.round(v * 1e9) / 1e9), "forward of its output by its length");
+  assert.ok(range(unit, 1)[0] < out[1] && range(unit, 1)[1] > out[1] + 0.246, "it takes in its output and its input");
+  near((range(unit, 2)[0] + range(unit, 2)[1]) / 2, 0, 1e-12, "on the shaft's line");
+  assert.equal(of(shaftGeometry(body, { ...s, vee: undefined }), "gearbox").length, 0);
+});
+
+test("gear: a saildrive's leg hangs through her bottom, its propeller on the axis its drop below her, aft of the leg", () => {
+  const s = { x: 2, off: 0.2, drop: 0.33, propeller: { diameter: 0.4, blades: 3 } };
+  const top = bottomPoint(body, 2, 0.2)!.point;
+  const parts = saildriveGeometry(body, s);
+  assert.deepEqual([of(parts, "saildrive").length, of(parts, "propeller").length], [2, 4]);
+  const hub = saildriveHub(body, s)!;
+  near(hub[1], top[1] - 0.33, 1e-12, "the axis");
+  near(hub[2], 0.2, 1e-12, "across at its leg");
+  assert.ok(hub[0] < 2, "the propeller aft of the leg");
+  near(round(points(of(parts, "propeller")), hub[1], hub[2]), 0.2, 1e-9, "the tips, on the diameter round the axis");
+  near(range(points([of(parts, "saildrive")[0]]), 1)[1], top[1], 1e-9, "the leg's top on her bottom");
+  near(range(points([of(parts, "saildrive")[0]]), 1)[0], top[1] - 0.33, 1e-9, "its foot on the axis");
+  assert.ok(range(points([of(parts, "saildrive")[0]]), 0)[0] < 2 && range(points([of(parts, "saildrive")[0]]), 0)[1] > 2, "through her bottom where the recipe puts it");
+  assert.deepEqual(propellerDiscs(body, { saildrives: [s] }).map((d) => [d.group, d.index, d.angle, d.diameter, d.hub]), [["saildrives", 0, 0, 0.4, hub]]);
+  assert.deepEqual([saildriveGeometry(body, { ...s, off: 5 }), saildriveHub(body, { ...s, off: 5 }), propellerDiscs(body, { saildrives: [{ ...s, off: 5 }] })], [[], null, []], "no bottom there, no saildrive");
+});
+
+test("gear: a waterjet is its intake block on her bottom, its pump to her transom, and its nozzle and bucket aft of her", () => {
+  // the sizes of a 215 mm unit as its maker draws it
+  const j: JetSpec = { at: [0, -0.14, 0.4], coupling: 0.45, intake: 0.762, width: 0.386, aft: 0.609, height: 0.44, impeller: 0.215 };
+  const parts = jetGeometry(body, j);
+  assert.deepEqual(parts.map((p) => p.kind), ["jet", "jet", "jet", "nozzle", "bucket"]);
+  const [block, pump, housing, nozzle, bucket] = parts.map((p) => points(p.geometry));
+  // the block: from her transom forward by its length, its width across, its foot on her bottom and its top on the mainshaft's line
+  assert.deepEqual([range(block, 0), range(block, 2)].map((r) => r.map((v) => Math.round(v * 1e5) / 1e5)), [[0, 0.762], [0.207, 0.593]]);
+  for (const q of parts[0].geometry.rings[0]) near(q[1], bottomPoint(body, q[0], q[2])!.point[1], 1e-12, "a corner on her bottom");
+  near(range(block, 1)[1], -0.14, 1e-12, "its top");
+  // the pump from its coupling to her transom, round the mainshaft's line
+  assert.deepEqual(range(pump, 0).map((v) => Math.round(v * 1e9) / 1e9), [0, 0.45]);
+  near(round(pump, -0.14, 0.4), 0.6 * 0.215, 1e-9, "the pump");
+  // outside her: its height on her transom, and its reach aft
+  near(range(housing, 1)[1] - range(housing, 1)[0], 0.44, 1e-9, "its height");
+  near(range(housing, 0)[1], 0, 1e-12, "from her transom");
+  near(Math.min(...[housing, nozzle, bucket].map((ps) => range(ps, 0)[0])), -0.609, 1e-12, "its reach aft");
+  assert.ok(range(nozzle, 0)[1] <= range(housing, 0)[0] + 1e-12 && range(bucket, 1)[0] > -0.14, "the nozzle aft of the housing, the bucket raised over it");
+  for (const p of parts) assert.ok(meshVolume(ringsMesh(p.geometry)) > 0, p.kind);
+  // her bottom rises across it: this boat's, a hard chine's flat panel
+  const rise = jetDeadrise(body, j)!;
+  near(rise, (Math.atan2(bottomPoint(body, 0.381, 0.593)!.point[1] - bottomPoint(body, 0.381, 0.207)!.point[1], 0.386) * 180) / Math.PI, 1e-9, "from the block's inner edge to its outer");
+  assert.ok(rise > 5 && rise < 30, `${rise}`);
+  near(jetDeadrise(body, { ...j, at: [0, -0.14, 0] })!, (Math.atan2(bottomPoint(body, 0.381, 0.193)!.point[1] - bottomPoint(body, 0.381, 0)!.point[1], 0.193) * 180) / Math.PI, 1e-9, "on her centre line, from it outward");
+  assert.deepEqual([jetGeometry(body, { ...j, at: [0, -0.14, 5] }), jetDeadrise(body, { ...j, at: [0, -0.14, 5] })], [[], null], "no bottom there, no jet");
+  assert.deepEqual(propellerDiscs(body, { jets: [j] }), [], "it has no propeller");
+});
+
+test("gear: a saildrive and a waterjet are parts of her recipe as the others are", () => {
+  const gear = {
+    saildrives: [{ x: 2, off: 0.2, drop: 0.33, propeller: { diameter: 0.4, blades: 3 } }, { x: 2, off: 0, drop: 0.33, propeller: { diameter: 0.4, blades: 3 }, hull: 1 }],
+    jets: [{ at: [0, -0.14, 0.4] as Vec3, coupling: 0.45, intake: 0.762, width: 0.386, aft: 0.609, height: 0.44, impeller: 0.215 }],
+  };
+  const named = (hull: number) => [...new Set(gearParts(body, gear, hull).map((p) => `${p.group} ${p.index} ${p.kind}`))];
+  assert.deepEqual(named(0), ["saildrives 0 saildrive", "saildrives 0 propeller", "jets 0 jet", "jets 0 nozzle", "jets 0 bucket"]);
+  assert.deepEqual(named(1), ["saildrives 1 saildrive", "saildrives 1 propeller"]);
 });

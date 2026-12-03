@@ -25,10 +25,10 @@ const OUTSIDE = 0x9fb3c8;
 const PLATE = 0xa7b0bd;
 const TUBE = 0x5f6b7a;
 const COMPONENT = 0xe0873a;
-/** Propellers, fittings and seacocks in their bronze, shafts and a sonar in their steel, glass dark; the rest of her gear is plate like her hull. */
+/** Propellers, fittings and seacocks in their bronze, shafts, a V-drive's unit, a jet's nozzle and a sonar in their steel, glass dark; the rest of her gear is plate like her hull. */
 const BRONZE = 0xb08a4a;
 const STEEL = 0xc8ccd2;
-const GEAR: Partial<Record<GearKind, number>> = { propeller: BRONZE, fitting: BRONZE, seacock: BRONZE, shaft: STEEL, sonar: STEEL, window: 0x2c3e50 };
+const GEAR: Partial<Record<GearKind, number>> = { propeller: BRONZE, fitting: BRONZE, seacock: BRONZE, shaft: STEEL, gearbox: STEEL, nozzle: STEEL, sonar: STEEL, window: 0x2c3e50 };
 
 /**
  * The plates of each of her hulls: the outside of the skin see-through, the inside and every other plate solid. Not
