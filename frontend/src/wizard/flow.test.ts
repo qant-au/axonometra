@@ -145,7 +145,7 @@ test("first run: finishing a boat writes a vessel plan on the hull at her size w
   assert.equal((v.hull as { plate: { length: number } }).plate.length, 7.2);
   assert.equal(v.outboards, 2);
   assert.deepEqual(v.components!.map((c) => [c.name, c.mount]), [["Outboard (1)", "outboard 1"], ["Outboard (2)", "outboard 2"]]);
-  assert.deepEqual(building.floors[0].rooms.map((r) => r.name), ["Cockpit", "Motor well"], "her decks");
+  assert.deepEqual(building.floors[1].rooms.map((r) => r.name), ["Cockpit", "Motor well"], "her decks");
 
   const inboard = vesselSpec(boat({ engine: "inboard", engines: 1 }).vessel);
   assert.equal(inboard.outboards, 0);
@@ -163,7 +163,7 @@ test("first run: every hull type finishes into a plan of her: her sole, her engi
   };
   for (const [hull, room] of [["fin-keel-sloop", "Cabin"], ["semi-displacement-cruiser", "Cabin"], ["planing-cruiser", "Cabin"], ["rib", "Cockpit"], ["launch", "Cockpit"]]) {
     const { v, floors } = rooms(hull);
-    assert.deepEqual(floors, [["Sole", [room]]], hull);
+    assert.deepEqual(floors, [["Bilge", []], ["Sole", [room]]], hull);
     assert.equal(shipd(v)[0], hullType(hull)!.measures.length, `${hull}: her family's hull at her length`);
     assert.equal(v.components!.length, hullType(hull)!.engines, `${hull}: her engines`);
   }
@@ -174,7 +174,7 @@ test("first run: every hull type finishes into a plan of her: her sole, her engi
   assert.ok(rib.tube, "inside her tube");
   // a catamaran: a sole in each hull under her bridge deck, an engine in each hull, or an outboard on each
   const cat = rooms("catamaran");
-  assert.deepEqual(cat.floors, [["Sole", ["Port Hull", "Starboard Hull"]], ["Bridge Deck", ["Bridge Deck"]]]);
+  assert.deepEqual(cat.floors, [["Bilge", []], ["Sole", ["Port Hull", "Starboard Hull"]], ["Bridge Deck", ["Bridge Deck"]]]);
   assert.deepEqual(cat.v.components!.map((c) => [c.name, c.at![2]]), [["Engine (1)", -2.6], ["Engine (2)", 2.6]]);
   const hung = rooms("catamaran", { engine: "outboard" }).v;
   assert.deepEqual([hung.outboards, vesselMounts(hung).map((m) => m.at[2])], [2, [-2.6, 2.6]]);

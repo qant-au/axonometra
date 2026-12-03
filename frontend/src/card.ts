@@ -25,6 +25,7 @@ import "./components/phone-shell.ts";
 import type { Fp3dPhoneShell, PhoneView } from "./components/phone-shell.ts";
 import type { NowMode } from "./components/now-list.ts";
 import { formatPower } from "./components/view3d.ts";
+import { vesselOf } from "./vessel/spec.ts";
 
 type HeatMode = NonNullable<CardConfig["heatmap"]>;
 
@@ -525,7 +526,7 @@ clearTimeout(this.cleanTimer);
               .floorId=${floorId}
               .roomId=${this._roomId}
               .wallMode=${walls}
-              .explode=${explode}
+              .explode=${explode && !vesselOf(b)}
               .keepRoof=${c?.roof_fade === false}
               .plain=${c?.plain === true}
               .surroundings=${c?.surroundings !== false}

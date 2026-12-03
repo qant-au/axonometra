@@ -17,7 +17,7 @@ const item = (x: number, z: number, mass: number | null, extra: Partial<Furnitur
 const plan = (mass: boolean, s: VesselSpec = spec, ...items: Furniture[]): Building => {
   const b = vesselBuilding(s);
   (b.settings as { mass?: boolean }).mass = mass;
-  b.floors[0].furniture.push(...items);
+  b.floors[1].furniture.push(...items);
   return b;
 };
 const on = (mass: boolean) => (mass ? "mass on" : "mass off");
@@ -117,10 +117,10 @@ test("a catamaran floats on both her hulls: upright with an engine in each, heel
 
 test("deck weights: at the middle of each item, its own mass or its default; weightless ones left out", () => {
   const b = vesselBuilding(spec);
-  b.floors[0].furniture.push(item(4.5, 0, 180), item(3, 0.5, null), item(2, -0.5, 0), item(1, 0, null, { type: "stairwell" }));
+  b.floors[1].furniture.push(item(4.5, 0, 180), item(3, 0.5, null), item(2, -0.5, 0), item(1, 0, null, { type: "stairwell" }));
   const w = deckWeights(b.floors);
   assert.deepEqual(w.map((x) => x.mass), [180, MASS_DEFAULTS.sideboard]);
   assert.deepEqual(w[0].at, [4.5, 0.15 + 0.25, 0]);
-  const lifted = deckWeights([{ ...b.floors[0], furniture: [item(1, 0, 20, { mount_y: 0.8 })] }]);
+  const lifted = deckWeights([{ ...b.floors[1], furniture: [item(1, 0, 20, { mount_y: 0.8 })] }]);
   assert.deepEqual(lifted[0].at, [1, 0.15 + 0.8 + 0.25, 0]);
 });

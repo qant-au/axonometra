@@ -46,6 +46,8 @@ const editorConfig = (viewerHash, locateHash, cardEditorHash, osmHash) => ({
     __FP3D_LOCATE_HASH__: JSON.stringify(locateHash),
     __FP3D_CARD_EDITOR_HASH__: JSON.stringify(cardEditorHash),
     __FP3D_OSM_HASH__: JSON.stringify(osmHash),
+    // Axonometra: on a vessel plan the editor asks the vessel bundle for the hull's lines and the placement check
+    __FP3D_VESSEL_HASH__: viewerConfig.define.__FP3D_VESSEL_HASH__,
     // the overview of the open screens compares their versions with this one
     __FP3D_VERSION__: JSON.stringify(version),
   },

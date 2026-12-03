@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { halfAt } from "../hull/sections.ts";
+import { bottomAt, halfAt } from "../hull/sections.ts";
 import { pointInPolygon } from "../model.ts";
 import { EXAMPLE_VESSELS, examplePlan } from "../plans/examples.ts";
 import { SHIPD_EXAMPLES } from "../hull/examples.ts";
+import { skinLines } from "./lines.ts";
 import { vesselMeshes } from "./meshes.ts";
 import { hullCount, vesselMounts, vesselShells } from "./shell.ts";
 import { vesselBuilding, vesselFloors } from "./plan.ts";
@@ -26,8 +27,9 @@ test("vessel: a plan says whether it is drawn in a vessel", () => {
 });
 
 test("vessel: a hull with a stern of its own has its sole, its tube and its mounts on the transom's face", () => {
-  const [floor, ...rest] = vesselFloors(rib);
+  const [bilge, floor, ...rest] = vesselFloors(rib);
   assert.equal(rest.length, 0);
+  assert.equal(bilge.name, "Bilge");
   assert.deepEqual(floor.rooms.map((r) => r.name), ["Cockpit"]);
   const shell = vesselShell(rib);
   for (const [x, z] of floor.rooms[0].points) assert.ok(Math.abs(z) <= (halfAt(shell.inner, x, 0.15) ?? 0) + 1e-3, `the sole inside the plating at ${x}, ${z}`);
@@ -43,7 +45,7 @@ test("vessel: a hull with a stern of its own has its sole, its tube and its moun
 });
 
 test("vessel: a catamaran has a sole in each hull and her bridge deck across them", () => {
-  const [sole, bridge, ...rest] = vesselFloors(cat);
+  const [, sole, bridge, ...rest] = vesselFloors(cat);
   assert.equal(rest.length, 0);
   assert.deepEqual(sole.rooms.map((r) => r.name), ["Port Hull", "Starboard Hull"]);
   assert.deepEqual([bridge.name, bridge.elevation, bridge.rooms.map((r) => r.name)], ["Bridge Deck", 0.9, ["Bridge Deck"]]);
@@ -64,7 +66,7 @@ test("vessel: a catamaran has a sole in each hull and her bridge deck across the
 });
 
 test("vessel: the sole is a floor at its height, its rooms the cockpit and the motor well, with no walls", () => {
-  const [floor, ...rest] = vesselFloors(spec);
+  const [, floor, ...rest] = vesselFloors(spec);
   assert.equal(rest.length, 0);
   assert.equal(floor.elevation, 0.15);
   assert.ok(floor.height > 0.6 && floor.height < 1.2, `${floor.height} m to the sheer`);
@@ -74,12 +76,28 @@ test("vessel: the sole is a floor at its height, its rooms the cockpit and the m
 
 test("vessel: the deck lies inside the plating, the cockpit forward of the well", () => {
   const shell = vesselShell(spec);
-  const [cockpit, well] = vesselFloors(spec)[0].rooms;
+  const [cockpit, well] = vesselFloors(spec)[1].rooms;
   for (const r of [cockpit, well])
     for (const [x, z] of r.points) assert.ok(Math.abs(z) <= (halfAt(shell.inner, x, 0.15) ?? 0) + 1e-3, `${r.name} at ${x}, ${z}`);
   assert.ok(Math.min(...cockpit.points.map((p) => p[0])) >= 0.75 - 1e-9);
   assert.ok(Math.max(...well.points.map((p) => p[0])) <= 0.75 + 1e-9);
   assert.ok(pointInPolygon([3, 0], cockpit.points) && pointInPolygon([0.4, 0], well.points));
+});
+
+test("vessel: under the sole is a bilge level with no rooms, at the lowest of the inside of her bottom there", () => {
+  for (const s of [spec, rib, cat]) {
+    const [bilge, sole] = vesselFloors(s);
+    assert.deepEqual([bilge.id, bilge.rooms.length, sole.id], ["deck_bilge", 0, "deck_sole"], "from the bottom up, as the editor keeps floors");
+    assert.ok(Math.abs(bilge.elevation + bilge.height - sole.elevation) < 1e-9, "it reaches up to the sole");
+    for (const { open } of vesselShells(s))
+      for (let x = open.sole.from; x <= open.sole.to; x += 0.25) assert.ok((bottomAt(open.inner, x) ?? 0) >= bilge.elevation - 1e-3, `no bottom below the level at ${x}`);
+    assert.ok(bilge.height > 0.1, `${bilge.height} m under the sole`);
+    const lines = skinLines(s, [sole.elevation, bilge.elevation + bilge.height / 2, bilge.elevation - 1]);
+    assert.deepEqual(lines.map((l) => l.length), [hullCount(s), hullCount(s), 0], "the inside of the plating at a height: an outline for each hull, none below her");
+    const breadth = (o: [number, number][]) => Math.max(...o.map((p) => p[1])) - Math.min(...o.map((p) => p[1]));
+    assert.ok(breadth(lines[1][0]) < breadth(lines[0][0]), "narrower lower down");
+  }
+  assert.equal(vesselBuilding(spec).settings.editor_floor, "deck_sole", "the editor opens on the sole");
 });
 
 test("vessel: the plan carries its recipe, and the example opens as one", () => {

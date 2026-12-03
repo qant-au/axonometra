@@ -20,6 +20,14 @@ test("an empty planner opens the first-run wizard, and the build makes its bundl
   for (const hook of ['entryPoints: ["src/wizard/entry.ts"]', "__FP3D_WIZARD_HASH__: JSON.stringify(wizardHash)", "hashOf(wizardConfig.outfile)", '"axonometra-wizard.js": ']) assert.ok(build.includes(hook), `build.mjs: ${hook}`);
 });
 
+test("a vessel plan's floors stay stacked in 3D, and a level with no rooms shows the hull's lines in the editor", () => {
+  assert.ok(read("../panel.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../panel.ts").includes(".explode=${this._explode && !vesselOf(b)}"), "panel.ts: floors stacked");
+  assert.ok(read("../card.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../card.ts").includes(".explode=${explode && !vesselOf(b)}"), "card.ts: floors stacked");
+  const editor = read("../components/editor.ts");
+  for (const hook of ['import { vesselLines } from "../vessel/in-editor.ts";', "${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
+  assert.ok(read("../../build.mjs").includes("__FP3D_VESSEL_HASH__: viewerConfig.define.__FP3D_VESSEL_HASH__,"), "build.mjs: the editor knows the vessel bundle's hash");
+});
+
 test("the editor shows the mass switch and an item's mass field, and draws a module's number field", () => {
   const editor = read("../components/editor.ts");
   for (const hook of ['import { massFields, massSettingFields } from "../vessel/mass.ts";', "this.renderFields(massFields(this._doc, f, ", "this.renderFields(massSettingFields(this._doc, ", 'case "number":', "f.set(numberField("]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);

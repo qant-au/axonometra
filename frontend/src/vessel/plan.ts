@@ -5,7 +5,7 @@
 import type { Building, Floor, Room, Vec2 } from "../model.ts";
 import { emptyBuilding, newFloor } from "../model.ts";
 import type { OpenHull } from "../hull/open.ts";
-import { bodyRange, halfAt, sheerAt } from "../hull/sections.ts";
+import { bodyRange, bottomAt, halfAt, sheerAt } from "../hull/sections.ts";
 import { vesselShells, type Shell } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
@@ -51,8 +51,23 @@ function bridgeDeck(shells: Shell[]): Floor {
 }
 
 /**
- * The plan of the decks: the sole, with the motor well aft of it when the boat has one. A multihull has a sole in
- * each hull, and her bridge deck over them.
+ * The level under the sole, where tanks and machinery stand: at the lowest point of the inside of her bottom under
+ * the sole. It has no rooms (a floor is drawn with a slab 0.2 m deep, more than a small boat has under her sole);
+ * the editor draws the inside of the plating there instead (in-editor.ts). A multihull has the one level for her hulls.
+ */
+function bilgeLevel(shells: Shell[]): Floor {
+  const { sole } = shells[0].open;
+  const n = 24;
+  const low = Math.min(...shells.flatMap(({ open }) => Array.from({ length: n + 1 }, (_, i) => bottomAt(open.inner, open.sole.from + ((open.sole.to - open.sole.from) * i) / n) ?? sole.y)));
+  const floor = newFloor("deck_bilge", "Bilge", r3(low));
+  floor.height = r3(sole.y - floor.elevation);
+  floor.cut_height = Math.min(floor.cut_height, floor.height / 2);
+  return floor;
+}
+
+/**
+ * The plan of the decks, from the bottom up: the bilge, then the sole, with the motor well aft of it when the boat
+ * has one. A multihull has a sole in each hull, and her bridge deck over them.
  */
 export function vesselFloors(spec: VesselSpec): Floor[] {
   const shells = vesselShells(spec);
@@ -67,16 +82,17 @@ export function vesselFloors(spec: VesselSpec): Floor[] {
     shells.forEach(({ open, center }, k) =>
       floor.rooms.push(room(`room_hull_${k + 1}`, names[k] ?? `Hull ${k + 1}`, deckOutline(open, sole.y, open.sole.from, open.sole.to).map(([x, z]): Vec2 => [x, r3(z + center)]))),
     );
-    return [floor, bridge];
+    return [bilgeLevel(shells), floor, bridge];
   }
   floor.rooms.push(room("room_cockpit", "Cockpit", deckOutline(shell, sole.y, sole.from, sole.to)));
   if (spec.open.transom.well) floor.rooms.push(room("room_well", "Motor well", deckOutline(shell, sole.y, shell.body.sections[0].x + spec.open.plating, spec.open.transom.well)));
-  return [floor];
+  return [bilgeLevel(shells), floor];
 }
 
-/** A plan drawn in a vessel: its decks, and the recipe with it. */
+/** A plan drawn in a vessel: its decks, and the recipe with it. The editor opens on the sole. */
 export function vesselBuilding(spec: VesselSpec): Building & { vessel: VesselSpec } {
   const b = emptyBuilding();
   b.floors = vesselFloors(spec);
+  b.settings.editor_floor = "deck_sole";
   return { ...b, vessel: structuredClone(spec) };
 }

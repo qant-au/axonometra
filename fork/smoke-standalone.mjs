@@ -201,7 +201,7 @@ try {
   if (typed && (typed.vessel?.hull?.plate?.length !== 7.2 || typed.vessel?.outboards !== 0 || typed.vessel?.components?.length !== 1)) failures.push(`a boat typed in at 7.2 m with one inboard came out as ${JSON.stringify(typed?.vessel)}`);
   // every hull type builds: a catamaran asks the beam of a hull and has a sole in each under her bridge deck, a RIB sits inside her tube
   const cat = await wizard("vessel", { hull: "catamaran", hullBeam: 1.4 });
-  if (cat && (cat.vessel?.hull?.parametric?.hullBeam !== 1.4 || cat.floors.join(",") !== "Sole,Bridge Deck" || cat.rooms.join(",") !== "Port Hull,Starboard Hull,Bridge Deck" || cat.vessel?.components?.length !== 2)) failures.push(`the wizard's catamaran came out as ${JSON.stringify(cat)}`);
+  if (cat && (cat.vessel?.hull?.parametric?.hullBeam !== 1.4 || cat.floors.join(",") !== "Bilge,Sole,Bridge Deck" || cat.rooms.join(",") !== "Port Hull,Starboard Hull,Bridge Deck" || cat.vessel?.components?.length !== 2)) failures.push(`the wizard's catamaran came out as ${JSON.stringify(cat)}`);
   const rib = await wizard("vessel", { hull: "rib", length: 5.8 });
   if (rib && (rib.vessel?.hull?.shipd?.[0] !== 5.8 || !rib.vessel?.tube || rib.vessel?.outboards !== 1 || rib.rooms.join(",") !== "Cockpit")) failures.push(`the wizard's RIB came out as ${JSON.stringify({ ...rib, vessel: { ...rib.vessel, hull: "…" } })}`);
   if (rib) {
@@ -294,7 +294,7 @@ try {
     await page.evaluate(async (boat, mass) => {
       const hass = window.axonometra.element.hass;
       const sideboard = { id: "smoke_item", type: "sideboard", x: 3, z: 0, rotation: 0, w: 0.6, d: 0.6, h: 0.5, variant: null, entity: null, power: null };
-      const floors = boat.floors.map((f, i) => (i === 0 ? { ...f, furniture: [sideboard] } : f));
+      const floors = boat.floors.map((f) => (f.id === "deck_sole" ? { ...f, furniture: [sideboard] } : f));
       await hass.callWS({ type: "axonometra/building/save", building: { ...boat, floors, settings: { ...boat.settings, mass } } });
     }, boat, mass);
     await page.reload({ waitUntil: "networkidle0" });
@@ -336,11 +336,20 @@ try {
     if (mass ? shown.field !== "Default 40 kg" : shown.field !== null) failures.push(`${label}: the item's mass field is ${JSON.stringify(shown.field)}`);
     if (mass) {
       await new Promise((ok) => setTimeout(ok, 2500));
-      const saved = await page.evaluate(async () => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.floors[0].furniture[0].component);
+      const saved = await page.evaluate(async () => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.floors.find((f) => f.id === "deck_sole").furniture[0].component);
       if (saved?.mass !== 42) failures.push(`${label}: the mass typed in was saved as ${JSON.stringify(saved)}`);
     }
     await page.screenshot({ path: join(shots, `standalone-smoke-mass-${mass ? "on" : "off"}.png`) });
   }
+  // the bilge level has no rooms: the editor draws the inside of the plating there, at its top and three heights below
+  const lines = await page.evaluate(async () => {
+    const ed = window.axonometra.element.shadowRoot.querySelector("axonometra-editor");
+    ed._floorId = "deck_bilge";
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return [...ed.shadowRoot.querySelectorAll('g[stroke="#37e0ff"] polygon')].map((p) => p.getAttribute("points").split(" ").length);
+  });
+  if (lines.length !== 4 || lines.some((n) => n < 8)) failures.push(`the bilge level shows the hull's lines as ${JSON.stringify(lines)}`);
+  await page.screenshot({ path: join(shots, "standalone-smoke-bilge.png") });
 } finally {
   await browser.close();
   server.close();

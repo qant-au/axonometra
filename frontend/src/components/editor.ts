@@ -71,6 +71,7 @@ import { edgeReach, generateWalls, locateOpening, openingHost, pointOnRoomEdge, 
 import { formatNumber, languageReady, loadLanguage, translate, type I18nKey } from "../i18n.ts";
 import { iconPath } from "../icons.ts";
 import { moduleAreaFields, moduleFurnitureFields, moduleHelp, moduleRoomFields, modulePipeRules, moduleSettings, moduleWaits, numberField, syncModules, type ModuleField, type ModuleHost, type PipeRules } from "../modules.ts";
+import { vesselLines } from "../vessel/in-editor.ts";
 import { massFields, massSettingFields } from "../vessel/mass.ts";
 import { pipePlanner } from "../pipe-planner.ts";
 import {
@@ -6324,7 +6325,7 @@ export class Fp3dEditor extends LitElement {
               @wheel=${this.onWheel}
               @contextmenu=${this.onContextMenu}
             >
-              ${this.renderBackground(floor)} ${this.renderGrid()} ${this.renderGhost()} ${walls ? this.renderWalls(walls.walls) : nothing}
+              ${this.renderBackground(floor)} ${this.renderGrid()} ${this.renderGhost()} ${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())} ${walls ? this.renderWalls(walls.walls) : nothing}
               ${floor ? this.renderSurroundPlan(floor) : nothing} ${floor ? this.renderOutdoor(floor) : nothing} ${floor ? this.renderRooms(floor) : nothing} ${floor ? this.renderFurniture(floor) : nothing}
               ${floor ? this.renderFreeWalls(floor) : nothing}
               ${floor && walls ? this.renderOpenings(floor, walls.walls) : nothing} ${floor ? this.renderMeter(floor) : nothing}

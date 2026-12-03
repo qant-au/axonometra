@@ -11,6 +11,7 @@ import type { Fp3dPhoneShell } from "./components/phone-shell.ts";
 import type { NavMoreItem } from "./components/phone-nav.ts";
 import { loadEditor } from "./load-editor.ts";
 import { firstRunLabel, loadWizard, savedPlans } from "./load-wizard.ts";
+import { vesselOf } from "./vessel/spec.ts";
 import "./components/plan-overview.ts";
 import "./components/plan-picker.ts";
 import { alertText, type Alert } from "./alerts.ts";
@@ -1405,7 +1406,7 @@ export class Floorplan3dPanel extends LitElement {
           .floorId=${b.floors.length > 1 ? this._floorId : (b.floors[0]?.id ?? null)}
           .roomId=${this._roomId}
           .wallMode=${this._wallMode}
-          .explode=${this._explode}
+          .explode=${this._explode && !vesselOf(b)}
           .keepRoof=${this._keepRoof}
           .plain=${this._plain}
           .markerMode=${this._markers}

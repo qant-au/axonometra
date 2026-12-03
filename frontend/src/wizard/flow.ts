@@ -100,7 +100,7 @@ export function finish(s: FirstRunState): FirstRunResult {
     const spec = vesselSpec(s.vessel);
     const building = vesselBuilding(spec);
     // the room on her sole takes her type's name for it (a catamaran's are named by their hulls)
-    if (hullCount(spec) === 1) building.floors[0].rooms[0].name = hullType(s.vessel.hull)!.room;
+    if (hullCount(spec) === 1) building.floors.find((f) => f.id === "deck_sole")!.rooms[0].name = hullType(s.vessel.hull)!.room;
     return { building, open: "view" };
   }
   if (s.kind === "caravan") return { building: caravanPlan(s.caravan), open: "editor" };
