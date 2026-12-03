@@ -350,6 +350,50 @@ try {
   });
   if (lines.length !== 4 || lines.some((n) => n < 8)) failures.push(`the bilge level shows the hull's lines as ${JSON.stringify(lines)}`);
   await page.screenshot({ path: join(shots, "standalone-smoke-bilge.png") });
+
+  // the marine library (frontend/src/host/marine.ts): the page hands the planner its pack and the editor lists its
+  // items. A tank from it placed on the bilge level stands through her bottom until the placement check's fix beds it
+  // (frontend/src/vessel/check.ts); moved out through her side, it is named again and nothing is offered.
+  const TANK = "pack:axonometra.marine:fuel_tank_diesel";
+  const marine = await page.evaluate(async (TANK) => {
+    const settle = (ms = 500) => new Promise((ok) => setTimeout(ok, ms));
+    const ed = window.axonometra.element.shadowRoot.querySelector("axonometra-editor");
+    const { packs } = await window.axonometra.element.hass.callWS({ type: "axonometra/packs/list" });
+    const out = { packs: packs.map((p) => [p.id, p.items.length > 40]) };
+    ed._tool = "furniture";
+    await settle(1000);
+    const lib = ed.shadowRoot.querySelector("axonometra-library");
+    out.listed = lib.entries.filter((e) => e.type.startsWith("pack:axonometra.marine:")).length;
+    out.label = lib.entries.find((e) => e.type === TANK)?.label ?? null;
+    const rows = () => [...ed.shadowRoot.querySelectorAll('button.fp3d-btn[title="Show it in the plan"]')].map((b) => b.textContent.trim());
+    const fixes = () => [...ed.shadowRoot.querySelectorAll("button.fp3d-btn.fp3d-primary")].filter((b) => b.textContent.trim() === "Stand It On Her Bottom");
+    out.before = rows();
+    lib.dispatchEvent(new CustomEvent("library-add", { detail: { type: TANK } }));
+    await settle();
+    ed.updateFurniture({ x: 2, z: 0 });
+    await settle(1500);
+    out.unbedded = [rows(), fixes().length];
+    out.capacity = [...ed.shadowRoot.querySelectorAll("p.fp3d-sub")].some((p) => p.textContent.trim() === "Capacity 100 L");
+    fixes()[0]?.click();
+    await settle(1500);
+    out.bedded = rows();
+    out.lift = ed.furnitureItem?.mount_y ?? null;
+    ed.updateFurniture({ z: 3 });
+    await settle(1500);
+    out.outside = [rows(), fixes().length];
+    return out;
+  }, TANK);
+  await page.screenshot({ path: join(shots, "standalone-smoke-marine.png") });
+  if (JSON.stringify(marine.packs) !== '[["axonometra.marine",true]]') failures.push(`the planner's packs are ${JSON.stringify(marine.packs)}`);
+  if (marine.listed < 40 || marine.label !== "Fuel Tank") failures.push(`the library lists ${marine.listed} marine items, the diesel tank as ${JSON.stringify(marine.label)}`);
+  if (marine.before.length) failures.push(`the placement check names ${JSON.stringify(marine.before)} on a plan with no marine item`);
+  if (JSON.stringify(marine.unbedded) !== '[["Fuel Tank stands through the hull"],1]') failures.push(`a tank on the bilge level is reported as ${JSON.stringify(marine.unbedded)}`);
+  if (!marine.capacity) failures.push("the tank's form does not show its capacity");
+  if (marine.bedded.length || !(marine.lift > 0.05 && marine.lift < 0.15)) failures.push(`the fix left ${JSON.stringify(marine.bedded)} with the tank ${marine.lift} m off its level`);
+  if (JSON.stringify(marine.outside) !== '[["Fuel Tank stands through the hull"],0]') failures.push(`a tank through her side is reported as ${JSON.stringify(marine.outside)}`);
+  await new Promise((ok) => setTimeout(ok, 2500));
+  const tank = await page.evaluate(async (TANK) => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.floors.find((f) => f.id === "deck_bilge").furniture.map((f) => [f.type === TANK, f.z, f.mount_y > 0]), TANK);
+  if (JSON.stringify(tank) !== "[[true,3,true]]") failures.push(`the tank was saved as ${JSON.stringify(tank)}`);
 } finally {
   await browser.close();
   server.close();
@@ -359,4 +403,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, and takes masses with the switch off and on (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, and lists the marine library and checks a tank's placement (${shots}/standalone-smoke*.png)`);

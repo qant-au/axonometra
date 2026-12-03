@@ -2,8 +2,12 @@
 // (load-vessel.ts), fetched the first time a vessel plan asks for it; until it is there nothing is shown.
 
 import { nothing, svg, type TemplateResult } from "lit";
+import { furnitureName } from "../furniture-names.ts";
 import { loadVessel } from "../load-vessel.ts";
-import type { Floor, Vec2 } from "../model.ts";
+import type { Floor, Furniture, Vec2 } from "../model.ts";
+import type { ModuleField } from "../modules.ts";
+import type { HomeAssistant } from "../types.ts";
+import type { Finding, Fix } from "./check.ts";
 import { vesselOf } from "./spec.ts";
 
 /** A level's depth in quarters from its top down: the top line is drawn strongest. */
@@ -32,4 +36,60 @@ export function vesselLines(building: unknown, floor: Floor | undefined, toScree
   return svg`<g pointer-events="none" fill="none" stroke="#37e0ff">${lines.map((outlines, i) =>
     outlines.map((o) => svg`<polygon stroke-opacity=${i ? 0.25 : 0.7} points=${o.map((p) => toScreen(p).join(",")).join(" ")} />`),
   )}</g>`;
+}
+
+const STRINGS = {
+  en: {
+    heading: "Placement",
+    hull: "{item} stands through the hull",
+    sole: "{item} comes up through the sole",
+    mount: "{item} hangs on no transom mount",
+    clash: "{item} takes the space of {other}",
+    select: "Show it in the plan",
+    bed: "Stand It On Her Bottom",
+    hang: "Hang It On Its Mount",
+  },
+  de: {
+    heading: "Platzierung",
+    hull: "{item} steht durch den Rumpf",
+    sole: "{item} ragt durch den Boden über der Bilge",
+    mount: "{item} hängt an keiner Halterung am Spiegel",
+    clash: "{item} steht im Platz von {other}",
+    select: "Im Plan zeigen",
+    bed: "Auf den Rumpfboden stellen",
+    hang: "An die Halterung hängen",
+  },
+} as const;
+
+let checkedFor: unknown = null;
+let findings: Finding[] = [];
+
+/**
+ * What the placement check (check.ts) finds on a vessel plan, as rows for the furniture panel: one per finding, which
+ * shows its item in the plan, and under it what clears it where something does. Checked again whenever the plan
+ * changes; until the answer is there the last one stays.
+ */
+export function vesselCheckFields(building: unknown, hass: HomeAssistant | undefined, redraw: () => void, act: (floor: string, item: string, fix?: Fix) => void): ModuleField[] {
+  const spec = vesselOf(building);
+  if (!spec) return [];
+  if (building !== checkedFor) {
+    checkedFor = building;
+    void loadVessel().then((m) => {
+      if (checkedFor !== building) return;
+      findings = m.vesselCheck(building, spec);
+      redraw();
+    });
+  }
+  if (!findings.length) return [];
+  const t = (hass?.language ?? "en").startsWith("de") ? STRINGS.de : STRINGS.en;
+  const items = new Map(((building as { floors?: Floor[] }).floors ?? []).flatMap((f) => f.furniture.map((it) => [it.id, it] as const)));
+  const name = (it: Furniture | undefined) => (it ? it.name || furnitureName(hass, it.type) : "");
+  const rows = findings.flatMap((f): ModuleField[] => {
+    const item = items.get(f.item);
+    // an answer for the plan before this one may name an item that has gone since
+    if (!item) return [];
+    const row: ModuleField = { kind: "button", label: t[f.problem].replace("{item}", name(item)).replace("{other}", name(items.get(f.other ?? ""))), title: t.select, onTap: () => act(f.floor, f.item) };
+    return f.fix ? [row, { kind: "button", primary: true, label: f.problem === "mount" ? t.hang : t.bed, onTap: () => act(f.floor, f.item, f.fix) }] : [row];
+  });
+  return rows.length ? [{ kind: "heading", text: t.heading }, ...rows] : [];
 }

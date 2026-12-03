@@ -11,6 +11,11 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   (`() => FurniturePack[]`, or async), and its items are in the editor's library.
 - On a vessel plan a tank's form shows its capacity, the volume of its box. With masses on, a marine item
   counts with its maker's weight, and a tank with its contents.
+- On a vessel plan the editor's furniture panel lists every marine item that does not stand where it is:
+  one through the hull or up through the sole, two that take some of the same space, and an outboard
+  outside the hull that hangs on no transom mount. Each is measured against the hull itself, at the item's
+  own heights and as it is turned. A row shows its item in the plan; where something clears it, a button
+  stands the item on her bottom or hangs the outboard on its mount.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

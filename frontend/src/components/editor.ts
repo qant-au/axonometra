@@ -71,7 +71,7 @@ import { edgeReach, generateWalls, locateOpening, openingHost, pointOnRoomEdge, 
 import { formatNumber, languageReady, loadLanguage, translate, type I18nKey } from "../i18n.ts";
 import { iconPath } from "../icons.ts";
 import { moduleAreaFields, moduleFurnitureFields, moduleHelp, moduleRoomFields, modulePipeRules, moduleSettings, moduleWaits, numberField, syncModules, type ModuleField, type ModuleHost, type PipeRules } from "../modules.ts";
-import { vesselLines } from "../vessel/in-editor.ts";
+import { vesselCheckFields, vesselLines } from "../vessel/in-editor.ts";
 import { massFields, massSettingFields } from "../vessel/mass.ts";
 import { pipePlanner } from "../pipe-planner.ts";
 import {
@@ -11230,7 +11230,13 @@ export class Fp3dEditor extends LitElement {
     if (this._tool === "pool") return this.renderPoolPanel(floor);
     // furnishing: the library and the selected item come first
     if (this._tool === "furniture" && floor && admin) {
-      return html`${this.furnitureItem ? this.renderFurnitureForm(this.furnitureItem) : nothing} ${this.renderFurnitureLibrary()}`;
+      // Axonometra: what the placement check finds on a vessel plan, each row showing its item and offering what clears it
+      const found = vesselCheckFields(this._doc, this.hass, () => this.requestUpdate(), (on, id, fix) => {
+        this._floorId = on;
+        this.selectItem("furniture", id);
+        if (fix) this.updateFurniture(fix);
+      });
+      return html`${this.renderFields(found)} ${this.furnitureItem ? this.renderFurnitureForm(this.furnitureItem) : nothing} ${this.renderFurnitureLibrary()}`;
     }
     // a selected item shows only its own form, with a way back to the floor and room
     const item =
