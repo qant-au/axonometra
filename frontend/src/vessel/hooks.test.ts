@@ -24,7 +24,7 @@ test("a vessel plan's floors stay stacked in 3D, and a level with no rooms shows
   assert.ok(read("../panel.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../panel.ts").includes(".explode=${this._explode && !vesselOf(b)}"), "panel.ts: floors stacked");
   assert.ok(read("../card.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../card.ts").includes(".explode=${explode && !vesselOf(b)}"), "card.ts: floors stacked");
   const editor = read("../components/editor.ts");
-  for (const hook of ['import { vesselCheckFields, vesselLines } from "../vessel/in-editor.ts";', "${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
+  for (const hook of ['import { setGear, vesselCheckFields, vesselGearFields, vesselLines } from "../vessel/in-editor.ts";', "${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
   // the placement check's findings, at the top of the furniture panel
   for (const hook of ["const found = vesselCheckFields(this._doc, this.hass, () => this.requestUpdate(), (on, id, fix) => {", "return html`${this.renderFields(found)} ${this.furnitureItem ? this.renderFurnitureForm(this.furnitureItem) : nothing}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
   assert.ok(read("../../build.mjs").includes("__FP3D_VESSEL_HASH__: viewerConfig.define.__FP3D_VESSEL_HASH__,"), "build.mjs: the editor knows the vessel bundle's hash");
@@ -34,4 +34,10 @@ test("the editor shows the mass switch and an item's mass field, and draws a mod
   const editor = read("../components/editor.ts");
   for (const hook of ['import { massFields, massSettingFields } from "../vessel/mass.ts";', "this.renderFields(massFields(this._doc, f, ", "this.renderFields(massSettingFields(this._doc, ", 'case "number":', "f.set(numberField("]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
   assert.ok(read("../modules.ts").includes('| { kind: "number"; label: string; value: number | null;'), "modules.ts: the number field");
+});
+
+test("the editor's plan settings show a vessel's gear, and a choice there writes the gear proposed for it", () => {
+  const editor = read("../components/editor.ts");
+  const hook = "${this.renderFields(vesselGearFields(this._doc, this.hass, () => this.requestUpdate(), (gear) => this.change((d) => setGear(d, gear))), false)}";
+  assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
 });

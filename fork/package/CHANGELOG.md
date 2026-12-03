@@ -37,6 +37,14 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   beside each engine, or a sea chest from 12 m; a bilge discharge above her waterline; and portholes in a
   cabin boat's sides. A catamaran has a propeller, a rudder and a keel under each hull. Each size is a
   maker's or a published rule's, named beside its figure in the source.
+- On a vessel plan the house settings have her gear: how her inboards drive her (shaft, pod, or sterndrive or
+  saildrive), thrusters, stabiliser fins and a lowering sonar, each choice proposing her gear again. Under
+  them: her draft as she is drawn, to the part that reaches it, against the draft stated and with her sonar
+  down; each propeller against the size its engine's power asks; and what the gear check finds. The check
+  names propeller tips too near her bottom, a drive below her keel line, a fin past her beam or her keel
+  line as it turns, parts in each other's space, an intake that is not under the water, a discharge that
+  is not above it or is forward of an intake, a window too near the water or over her deck edge, a
+  thruster's tunnel too shallow or too long, and a sonar too near another sounder.
 - The marine library has gyro stabilisers in four sizes, each with its maker's box and weight. The
   placement list says when a boat's gyros, with no fins beside them, are together given lighter boats
   than she displaces at her drawn waterline.

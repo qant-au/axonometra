@@ -345,6 +345,33 @@ try {
     }
     await page.screenshot({ path: join(shots, `standalone-smoke-mass-${mass ? "on" : "off"}.png`) });
   }
+  // her gear (frontend/src/vessel/gear-fields.ts): the house settings say her draft as she is drawn, and asking for a
+  // bow thruster there proposes her gear again with one, which is saved with the plan
+  const gear = await page.evaluate(async () => {
+    const ed = window.axonometra.element.shadowRoot.querySelector("axonometra-editor");
+    const settle = (ms = 200) => new Promise((ok) => setTimeout(ok, ms));
+    ed.shadowRoot.querySelector(".fp3d-seg-settings button").click();
+    await settle();
+    [...ed.shadowRoot.querySelectorAll(".fp3d-set-item")].find((b) => b.textContent.includes("House"))?.click();
+    await settle();
+    ed.shadowRoot.querySelector(".fp3d-dialog details")?.setAttribute("open", "");
+    await settle(1500);
+    const thrusters = () => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog label.fp3d-field")].find((l) => l.textContent.trim().startsWith("Thrusters"))?.querySelector("select");
+    const out = { draft: [...ed.shadowRoot.querySelectorAll(".fp3d-dialog p.fp3d-sub")].map((el) => el.textContent.trim()).find((t) => t.startsWith("Draft as drawn")) ?? null, asked: !!thrusters() };
+    if (thrusters()) {
+      thrusters().value = "bow";
+      thrusters().dispatchEvent(new Event("change"));
+      await settle(2000);
+    }
+    out.shown = thrusters()?.value ?? null;
+    ed.shadowRoot.querySelector(".fp3d-dialog-head button")?.click();
+    return out;
+  });
+  await new Promise((ok) => setTimeout(ok, 2500));
+  const fitted = await page.evaluate(async () => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.vessel.gear);
+  if (gear.draft !== "Draft as drawn: 0.36 m, to her hull.") failures.push(`the house settings say of her draft: ${JSON.stringify(gear.draft)}`);
+  if (!gear.asked || gear.shown !== "bow" || fitted?.thrusters?.length !== 1) failures.push(`asking for a bow thruster in the house settings left her gear as ${JSON.stringify(fitted)} (the field reads ${JSON.stringify(gear.shown)})`);
+
   // the bilge level has no rooms: the editor draws the inside of the plating there, at its top and three heights below
   const lines = await page.evaluate(async () => {
     const ed = window.axonometra.element.shadowRoot.querySelector("axonometra-editor");
@@ -425,4 +452,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, and lists the marine library and checks a tank's placement (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, and lists the marine library and checks a tank's placement (${shots}/standalone-smoke*.png)`);

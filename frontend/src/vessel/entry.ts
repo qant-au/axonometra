@@ -5,3 +5,4 @@ export { vesselCheck } from "./check.ts";
 export { vesselDraft, type Draft } from "./draft.ts";
 export { gearCheck, type GearFinding } from "./gear-check.ts";
 export { enginesOf, gearWants, proposeGear, type GearWants } from "./gear-fit.ts";
+export { gearFields } from "./gear-fields.ts";

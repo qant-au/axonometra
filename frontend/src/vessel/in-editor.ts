@@ -3,12 +3,13 @@
 
 import { nothing, svg, type TemplateResult } from "lit";
 import { furnitureName } from "../furniture-names.ts";
+import type { GearSpec } from "../hull/gear.ts";
 import { loadVessel } from "../load-vessel.ts";
 import type { Floor, Furniture, Vec2 } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
 import type { HomeAssistant } from "../types.ts";
 import type { Finding, Fix } from "./check.ts";
-import { vesselOf } from "./spec.ts";
+import { vesselOf, type VesselSpec } from "./spec.ts";
 
 /** A level's depth in quarters from its top down: the top line is drawn strongest. */
 const SHARES = [1, 0.75, 0.5, 0.25];
@@ -94,4 +95,34 @@ export function vesselCheckFields(building: unknown, hass: HomeAssistant | undef
     return f.fix ? [row, { kind: "button", primary: true, label: f.problem === "mount" ? t.hang : t.bed, onTap: () => act(f.floor, f.item, f.fix) }] : [row];
   });
   return rows.length ? [{ kind: "heading", text: t.heading }, ...rows] : [];
+}
+
+let gearFor: unknown = null;
+let gearIn = "";
+let gearRows: ModuleField[] = [];
+
+/**
+ * A vessel plan's gear in the plan settings (gear-fields.ts, in the vessel bundle): how she is driven and what she
+ * carries, her draft as drawn against the one stated, her propellers against their engines' power, and what the gear
+ * check finds. A choice hands `set` the gear proposed for it. Made again whenever the plan changes; until the answer
+ * is there the last one stays.
+ */
+export function vesselGearFields(building: unknown, hass: HomeAssistant | undefined, redraw: () => void, set: (gear: GearSpec) => void): ModuleField[] {
+  const spec = vesselOf(building);
+  if (!spec) return [];
+  const language = hass?.language ?? "en";
+  if (building !== gearFor || language !== gearIn) {
+    [gearFor, gearIn] = [building, language];
+    void loadVessel().then((m) => {
+      if (gearFor !== building) return;
+      gearRows = m.gearFields(building, spec, language, set);
+      redraw();
+    });
+  }
+  return gearRows;
+}
+
+/** Give a vessel plan its gear (a change of the plan, made on the editor's copy of it). */
+export function setGear(building: unknown, gear: GearSpec): void {
+  (building as { vessel: VesselSpec }).vessel.gear = gear;
 }

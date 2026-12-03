@@ -71,7 +71,7 @@ import { edgeReach, generateWalls, locateOpening, openingHost, pointOnRoomEdge, 
 import { formatNumber, languageReady, loadLanguage, translate, type I18nKey } from "../i18n.ts";
 import { iconPath } from "../icons.ts";
 import { moduleAreaFields, moduleFurnitureFields, moduleHelp, moduleRoomFields, modulePipeRules, moduleSettings, moduleWaits, numberField, syncModules, type ModuleField, type ModuleHost, type PipeRules } from "../modules.ts";
-import { vesselCheckFields, vesselLines } from "../vessel/in-editor.ts";
+import { setGear, vesselCheckFields, vesselGearFields, vesselLines } from "../vessel/in-editor.ts";
 import { massFields, massSettingFields } from "../vessel/mass.ts";
 import { pipePlanner } from "../pipe-planner.ts";
 import {
@@ -14878,6 +14878,7 @@ export class Fp3dEditor extends LitElement {
         ${this.entitySelect(this.t("hh_notes"), s.household?.notes ?? null, undefined, this.entityOptions((id) => /^(input_text|text|sensor)\./.test(id)), (v) => this.setHousehold({ notes: v === "none" ? null : v }))}
         <p class="fp3d-sub fp3d-wide">${this.t("hh_notes_hint")}</p>
         ${this.renderFields(massSettingFields(this._doc, this.hass?.language ?? "en", (on) => set({ mass: on } as Partial<Building["settings"]>)), false)}
+        ${this.renderFields(vesselGearFields(this._doc, this.hass, () => this.requestUpdate(), (gear) => this.change((d) => setGear(d, gear))), false)}
         ${this.renderHouseholdCalendars()}
         <label class="fp3d-field fp3d-wide" title=${this.t("label_scale_hint")}
           >${this.t("label_scale")} · ${Math.round((s.label_scale ?? 1) * 100)} %

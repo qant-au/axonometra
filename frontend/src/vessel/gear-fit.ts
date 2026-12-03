@@ -13,7 +13,7 @@ import type { HullBody } from "../hull/types.ts";
 import type { Floor } from "../model.ts";
 import { MARINE } from "./components.ts";
 import { finSweep, gearCheck, halfBeam, RULES, tipGap } from "./gear-check.ts";
-import { vesselShells } from "./shell.ts";
+import { vesselShells, type Shell } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
 const INCH = 0.0254;
@@ -184,6 +184,15 @@ interface Placed extends EngineAt {
   cls: (typeof CLASSES)[number];
 }
 
+/** Her inboards that turn a propeller, each on the hull it stands in: one standing ahead of another has no line astern for a propeller of its own. */
+function drivers(shells: readonly Shell[], engines: EngineAt[]): Placed[] {
+  const all: Placed[] = engines.map((e) => {
+    const hull = shells.reduce((best, s, k) => (Math.abs(e.z - s.center) < Math.abs(e.z - shells[best].center) ? k : best), 0);
+    return { ...e, hull, off: e.z - shells[hull].center, cls: classOf(e.item) };
+  });
+  return all.filter((e) => !all.some((o) => o.hull === e.hull && o.x < e.x - 1e-6 && Math.abs(o.off - e.off) < (o.breadth + e.breadth) / 2));
+}
+
 /** Where her bottom, this far off her centre line, is first under water coming from astern. */
 function wetFrom(body: HullBody, off: number): number {
   const [aft, fore] = bodyRange(body);
@@ -288,12 +297,7 @@ export function proposeGear(spec: VesselSpec, engines: EngineAt[], wants: GearWa
   const shells = vesselShells(spec);
   const mono = shells.length === 1;
   const bare: VesselSpec = { ...spec, gear: undefined };
-  const all: Placed[] = engines.map((e) => {
-    const hull = shells.reduce((best, s, k) => (Math.abs(e.z - s.center) < Math.abs(e.z - shells[best].center) ? k : best), 0);
-    return { ...e, hull, off: e.z - shells[hull].center, cls: classOf(e.item) };
-  });
-  // an engine that stands ahead of another has no line astern for a propeller of its own, and is left without one
-  const placed = all.filter((e) => !all.some((o) => o.hull === e.hull && o.x < e.x - 1e-6 && Math.abs(o.off - e.off) < (o.breadth + e.breadth) / 2));
+  const placed = drivers(shells, engines);
   const gear: GearSpec = {};
   const ranges = shells.map((s) => bodyRange(s.open.body));
   const lengths = ranges.map(([aft, fore]) => fore - aft);
@@ -453,4 +457,26 @@ export function proposeGear(spec: VesselSpec, engines: EngineAt[], wants: GearWa
   }
   for (const group of Object.keys(gear) as (keyof GearSpec)[]) if (!gear[group]?.length) delete gear[group];
   return gear;
+}
+
+/** A propeller of her gear, the power of the inboard that turns it (kW), and the diameter that power asks (m); null where no inboard of hers turns it. */
+export interface PropellerRow {
+  diameter: number;
+  kw: number | null;
+  asks: number | null;
+}
+
+/**
+ * Each of her propellers against what its engine's power asks: her shafts, pods and legs in the order of the inboards
+ * that turn them. A shaft's, a pod's and a single leg's is its power class's (CLASSES); a leg with two propellers is a
+ * sterndrive, whose maker gives the largest it takes.
+ */
+export function propellerReport(spec: VesselSpec, engines: EngineAt[]): PropellerRow[] {
+  const placed = drivers(vesselShells(spec), engines);
+  const gear = spec.gear ?? {};
+  const drives = [...(gear.shafts ?? []), ...(gear.pods ?? []), ...(gear.legs ?? [])].map((d) => ({ diameter: d.propeller.diameter, stern: "at" in d && !!d.twin }));
+  return drives.map(({ diameter, stern }, i) => {
+    const e = placed[i];
+    return { diameter, kw: e ? Number(/_(\d+)kw$/.exec(e.item)?.[1]) : null, asks: e ? r3(stern ? LEG_PROPELLER : e.cls.propeller) : null };
+  });
 }
