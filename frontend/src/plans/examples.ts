@@ -9,6 +9,8 @@
 import type { Building, BuildingSettings, Furniture, OpeningStyle, RoofSettings, Vec2 } from "../model.ts";
 import { buildPlan, type RawFloor, type RawOpening, type Warning } from "../import/builder.ts";
 import { pointOnRoomEdge } from "../geometry/walls.ts";
+import { PLANING_CRUISER_12 } from "../hull/examples.ts";
+import { CRUISER_SHAFTS } from "../hull/gear-examples.ts";
 import { PLATE_FISHING_6_5 } from "../hull/plate.ts";
 import { SHAFT } from "../hull/open.ts";
 import { MARINE } from "../vessel/components.ts";
@@ -508,24 +510,58 @@ export interface ExampleItem {
   lift?: number;
 }
 
+/** The extra-long shaft, read here once: the records below are then plain data, which a bundle that uses none of them leaves out. */
+const XL = SHAFT.xl;
+
+export interface ExampleVessel {
+  title: string;
+  note: string;
+  /** Her sole's room, where it is not a cockpit. */
+  room?: string;
+  spec: VesselSpec;
+  items: ExampleItem[];
+}
+
+/** The plate boat under a name of her own: the wizard offers her hull, and takes none of the other examples with it. */
+export const PLATE_BOAT: ExampleVessel = {
+  title: "Plate Alloy Fishing Boat",
+  note: "A 6.5 m open plate aluminium boat: a self-draining sole, and a motor well behind the transom's cut-out for twin outboards",
+  spec: {
+    hull: { plate: PLATE_FISHING_6_5 },
+    open: { plating: 0.005, sole: 0.15, transom: { height: XL, width: 1.4, well: 0.75 } },
+    outboards: 2,
+  },
+  items: [
+    // twin outboards on the shaft her transom is cut for, hung on their mounts as their maker draws them
+    { on: "deck_sole", item: "outboard_147kw", size: [0.9, 0.572, 1.833], at: [-0.27, -0.33], lift: -0.945 },
+    { on: "deck_sole", item: "outboard_147kw", size: [0.9, 0.572, 1.833], at: [-0.27, 0.33], lift: -0.945 },
+    // 200 litres of petrol under the sole, bedded on her bottom
+    { on: "deck_bilge", item: "fuel_tank_petrol", size: [1.25, 0.8, 0.2], at: [2, 0], lift: 0.131 },
+    // her battery in the motor well
+    { on: "deck_sole", item: "battery_agm_105ah", size: [0.328, 0.171, 0.236], at: [0.4, 0.5] },
+  ],
+};
+
 /** Plans drawn in a vessel (vessel/): the boat's recipe, its decks made from it, and what she carries on them. */
-export const EXAMPLE_VESSELS: Record<string, { title: string; note: string; spec: VesselSpec; items: ExampleItem[] }> = {
-  "fishing-boat-6.5m": {
-    title: "Plate Alloy Fishing Boat",
-    note: "A 6.5 m open plate aluminium boat: a self-draining sole, and a motor well behind the transom's cut-out for twin outboards",
+export const EXAMPLE_VESSELS: Record<string, ExampleVessel> = {
+  "fishing-boat-6.5m": PLATE_BOAT,
+  "planing-cruiser-12m": {
+    title: "Planing Cruiser",
+    note: "A 12 m planing motor cruiser on twin shafts: a rudder behind each propeller, a keel deeper than both, a bow thruster and her hull windows",
+    room: "Cabin",
     spec: {
-      hull: { plate: PLATE_FISHING_6_5 },
-      open: { plating: 0.005, sole: 0.15, transom: { height: SHAFT.xl, width: 1.4, well: 0.75 } },
-      outboards: 2,
+      hull: { shipd: PLANING_CRUISER_12 },
+      open: { plating: 0.005, sole: -0.225, transom: { height: XL, width: 2.165 } },
+      gear: CRUISER_SHAFTS,
     },
     items: [
-      // twin outboards on the shaft her transom is cut for, hung on their mounts as their maker draws them
-      { on: "deck_sole", item: "outboard_147kw", size: [0.9, 0.572, 1.833], at: [-0.27, -0.33], lift: -0.945 },
-      { on: "deck_sole", item: "outboard_147kw", size: [0.9, 0.572, 1.833], at: [-0.27, 0.33], lift: -0.945 },
-      // 200 litres of petrol under the sole, bedded on her bottom
-      { on: "deck_bilge", item: "fuel_tank_petrol", size: [1.25, 0.8, 0.2], at: [2, 0], lift: 0.131 },
-      // her battery in the motor well
-      { on: "deck_sole", item: "battery_agm_105ah", size: [0.328, 0.171, 0.236], at: [0.4, 0.5] },
+      // twin inboards abreast, bedded on her bottom 4.5 m from her stern: far enough forward for their shafts
+      { on: "deck_bilge", item: "inboard_235kw", size: [1.34, 0.88, 0.766], at: [4.5, -0.88], lift: 0.338 },
+      { on: "deck_bilge", item: "inboard_235kw", size: [1.34, 0.88, 0.766], at: [4.5, 0.88], lift: 0.338 },
+      // 720 litres of diesel under her sole, ahead of them
+      { on: "deck_bilge", item: "fuel_tank_diesel", size: [2, 1.2, 0.3], at: [6.4, 0], lift: 0.178 },
+      // her battery bank between the shafts
+      { on: "deck_bilge", item: "battery_bank_4", size: [0.656, 0.342, 0.236], at: [3, 0], lift: 0.081 },
     ],
   },
 };
@@ -549,6 +585,7 @@ export function examplePlan(name: string): { building: Building; warnings: Warni
   const vessel = EXAMPLE_VESSELS[name];
   if (vessel) {
     const building = vesselBuilding(vessel.spec);
+    if (vessel.room) building.floors.find((f) => f.id === "deck_sole")!.rooms[0].name = vessel.room;
     vessel.items.forEach(({ on, item, size: [w, d, h], at: [x, z], lift }, i) => {
       const furniture: Furniture = { id: `furniture_${i + 1}`, type: MARINE + item, x, z, rotation: 0, w, d, h, variant: null, ...(lift ? { mount_y: lift } : {}) };
       building.floors.find((f) => f.id === on)!.furniture.push(furniture);

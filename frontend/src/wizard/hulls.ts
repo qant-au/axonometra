@@ -6,7 +6,7 @@
 import { SHIPD_EXAMPLES } from "../hull/examples.ts";
 import { SHAFT } from "../hull/open.ts";
 import { shipdFeasible } from "../hull/shipd.ts";
-import { EXAMPLE_VESSELS } from "../plans/examples.ts";
+import { PLATE_BOAT as PLATE } from "../plans/examples.ts";
 import { vesselShells } from "../vessel/shell.ts";
 import type { VesselSpec } from "../vessel/spec.ts";
 
@@ -47,8 +47,6 @@ const CABIN_SOLE = 0.3;
 const shaft = (stern: number) => r3(Math.min(SHAFT.xl, 0.75 * stern));
 
 // ——— the plate alloy boat ———
-
-const PLATE = EXAMPLE_VESSELS["fishing-boat-6.5m"];
 
 /** The plate boat's recipe at a size: along by her length, across by her beam, down by her draft. */
 function plateRecipe(m: HullMeasures): VesselSpec {

@@ -48,6 +48,14 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 - The marine library has gyro stabilisers in four sizes, each with its maker's box and weight. The
   placement list says when a boat's gyros, with no fins beside them, are together given lighter boats
   than she displaces at her drawn waterline.
+- A second example vessel, `planing-cruiser-12m`: a 12 m planing cruiser with twin 235 kW inboards on
+  shafts, 720 litres of diesel and a battery bank under her cabin sole, and the gear the planner proposes
+  for her. The hull viewer shows four hulls with gear: the cruiser on shafts and on sterndrives, the
+  launch on pods, and the trawler with a thruster, fins, a sonar and a sea chest.
+- Every gear rule is listed beside the place its figure is published, with what is not checked, in
+  `docs/vessel-gear.md`.
+- `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
+  so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

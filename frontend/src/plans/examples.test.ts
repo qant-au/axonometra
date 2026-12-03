@@ -8,6 +8,7 @@ import { pointOnRoomEdge } from "../geometry/walls.ts";
 import { MARINE_LIBRARY } from "../host/marine.ts";
 import { vesselCheck } from "../vessel/check.ts";
 import { MARINE, recordOf, tankCapacity } from "../vessel/components.ts";
+import { vesselDraft } from "../vessel/draft.ts";
 import { vesselOf } from "../vessel/spec.ts";
 import { EXAMPLE_PLANS, EXAMPLE_VESSELS, examplePlan } from "./examples.ts";
 
@@ -150,4 +151,18 @@ test("an example vessel carries items of the marine library, each in its box the
     ["deck_sole", ["outboard_147kw", "outboard_147kw", "battery_agm_105ah"]],
   ]);
   assert.ok(Math.abs(tankCapacity(boat.floors[0].furniture[0])! - 0.2) < 1e-9, "200 litres");
+});
+
+test("the example cruiser has her machinery under her cabin sole, and draws to the keel under her shafts", () => {
+  const cruiser = examplePlan("planing-cruiser-12m").building;
+  assert.deepEqual(cruiser.floors.map((f) => [f.id, f.rooms.map((r) => r.name), f.furniture.map((i) => i.type.slice(MARINE.length))]), [
+    ["deck_bilge", [], ["inboard_235kw", "inboard_235kw", "fuel_tank_diesel", "battery_bank_4"]],
+    ["deck_sole", ["Cabin"], []],
+  ]);
+  assert.ok(Math.abs(tankCapacity(cruiser.floors[0].furniture[2])! - 0.72) < 1e-9, "720 litres");
+  const spec = vesselOf(cruiser)!;
+  assert.deepEqual([spec.gear!.shafts!.length, spec.gear!.rudders!.length, spec.gear!.keels!.length], [2, 2, 1]);
+  const draft = vesselDraft(spec);
+  assert.equal(draft.deepest, "keel");
+  assert.ok(Math.abs(draft.up - 1.112) < 0.001, `she draws ${draft.up}`);
 });

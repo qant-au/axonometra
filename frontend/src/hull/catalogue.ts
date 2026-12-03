@@ -5,6 +5,8 @@
 import { SHIPD_EXAMPLES } from "./examples.ts";
 import { SHIPD_DATASET } from "./shipd-dataset.ts";
 import { asymmetricBody, foilOutrigger, outriggerBodies, placeBody, steppedBody, strutBody } from "./forms.ts";
+import { gearParts, type GearSpec } from "./gear.ts";
+import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, LAUNCH_PODS, TRAWLER_GEAR } from "./gear-examples.ts";
 import { parametricHull } from "./parametric.ts";
 import { PLATE_FISHING_6_5, plateHull } from "./plate.ts";
 import type { Weight } from "./loads.ts";
@@ -70,6 +72,12 @@ const GROUPS: Record<string, string> = {
 const shipd = (name: string): CatalogueHull => {
   const e = SHIPD_EXAMPLES.find((x) => x.name === name)!;
   return { hull: { bodies: e.bodies.map((b) => shipdBody(b.vector, { center: b.center, aft: b.aft })) } };
+};
+
+/** A Ship-D example with gear on it: every part of the recipe, drawn on her hull. */
+const geared = (name: string, gear: GearSpec): CatalogueHull => {
+  const { hull } = shipd(name);
+  return { hull, parts: gearParts(hull.bodies[0], gear).map((p) => p.geometry) };
 };
 
 /** A body of revolution with a rounded nose and a tapering tail (a Myring-type profile), x from the stern. */
@@ -159,6 +167,30 @@ export const CATALOGUE: CatalogueEntry[] = [
         ],
       };
     },
+  },
+  {
+    name: "planing-cruiser-12m-shafts",
+    group: "Small craft",
+    note: "the planing cruiser on twin shafts: a rudder behind each propeller, a keel deeper than both, a bow thruster and her hull windows",
+    build: () => geared("planing-cruiser-12m", CRUISER_SHAFTS),
+  },
+  {
+    name: "planing-cruiser-12m-sterndrives",
+    group: "Small craft",
+    note: "the planing cruiser with her engines aft, on twin sterndrives",
+    build: () => geared("planing-cruiser-12m", CRUISER_STERNDRIVES),
+  },
+  {
+    name: "police-launch-11m-pods",
+    group: "Small craft",
+    note: "the launch on twin pods, their propellers ahead of them, behind a keel deeper than both",
+    build: () => geared("police-launch-11m", LAUNCH_PODS),
+  },
+  {
+    name: "trawler-14m-gear",
+    group: "Motor",
+    note: "the trawler on a single shaft: her rudder, a bow thruster, a pair of stabiliser fins, a lowering sonar, a sea chest and her hull windows",
+    build: () => geared("trawler-14m", TRAWLER_GEAR),
   },
   {
     name: "houseboat-12m",

@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SHIPD_EXAMPLES } from "../hull/examples.ts";
+import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, LAUNCH_PODS, TRAWLER_GEAR } from "../hull/gear-examples.ts";
 import { propellerDiscs } from "../hull/gear.ts";
 import { bottomPoint } from "../hull/parts.ts";
+import { examplePlan } from "../plans/examples.ts";
+import { equippedPlan, proposeEquipment } from "../wizard/equipment.ts";
 import { vesselDefaults, vesselPlan } from "../wizard/flow.ts";
-import { HULL_TYPES } from "../wizard/hulls.ts";
+import { HULL_TYPES, hullType } from "../wizard/hulls.ts";
 import { vesselDraft } from "./draft.ts";
 import { gearCheck, RULES, tipGap } from "./gear-check.ts";
 import { enginesOf, gearWants, proposeGear, type GearWants } from "./gear-fit.ts";
 import { vesselShells } from "./shell.ts";
+import { vesselOf } from "./spec.ts";
 
 const INCH = 0.0254;
 /** A hull type's boat from the wizard with these engines, her gear proposed again with what is asked. */
@@ -203,4 +208,28 @@ test("gear fit: an engine standing ahead of another has no propeller of its own,
   assert.deepEqual(enginesOf(outboards.plan), []);
   assert.deepEqual(Object.keys(outboards.gear), ["fittings"]);
   assert.deepEqual(enginesOf(null), []);
+});
+
+test("gear fit: the catalogue's hulls with gear and the example cruiser carry what is proposed for them", () => {
+  /** A Ship-D example as her hull type's boat, with inboards of this power where the wizard beds them. */
+  const proposed = (type: string, example: string, engines: number, kw: number, wants: GearWants) => {
+    const t = hullType(type)!;
+    const spec = { ...t.recipe(t.measures), hull: { shipd: SHIPD_EXAMPLES.find((e) => e.name === example)!.bodies[0].vector } };
+    const details = { tanks: [], batteries: [], engines: Array.from({ length: engines }, (_, i) => ({ id: `e${i}`, kind: "inboard" as const, power: kw * 1000 })) };
+    const plan = equippedPlan(spec, proposeEquipment(details, spec));
+    const gear = proposeGear(plan.vessel, enginesOf(plan), wants);
+    assert.deepEqual(gearCheck({ ...plan.vessel, gear }), [], example);
+    return gear;
+  };
+  // a stern tunnel has no place on the trawler, so of the two asked for she has the one in her bow
+  assert.deepEqual(proposed("semi-displacement-cruiser", "trawler-14m", 1, 110, { thrusters: "both", fins: 2, sonar: true }), TRAWLER_GEAR);
+  assert.equal(TRAWLER_GEAR.thrusters!.length, 1);
+  assert.deepEqual(proposed("launch", "police-launch-11m", 2, 235, { drive: "pod" }), LAUNCH_PODS);
+  assert.deepEqual(proposed("planing-cruiser", "planing-cruiser-12m", 2, 235, { thrusters: "bow" }), CRUISER_STERNDRIVES);
+  // the example cruiser's engines stand further forward than the wizard beds them, which is what gives her shafts
+  const { building } = examplePlan("planing-cruiser-12m");
+  const spec = vesselOf(building)!;
+  assert.deepEqual(proposeGear({ ...spec, gear: undefined }, enginesOf(building), { thrusters: "bow" }), CRUISER_SHAFTS);
+  assert.deepEqual(gearCheck(spec), []);
+  assert.deepEqual(gearWants(spec.gear), { drive: "shaft", thrusters: "bow" });
 });

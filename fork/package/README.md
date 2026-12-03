@@ -167,7 +167,8 @@ await mountAxonometra(target, { store: memoryStore({ building }) });
 ```
 
 Buildings: `family-home-two-storey`, `ranch-home-basement`, `acreage-home`, `peptide-lab`,
-`real-estate-office`, `shed-workshop`. Vessel: `fishing-boat-6.5m`.
+`real-estate-office`, `shed-workshop`. Vessels: `fishing-boat-6.5m` (twin outboards) and
+`planing-cruiser-12m` (twin inboards on shafts, with her gear).
 
 ## The Marine Library
 
@@ -188,6 +189,15 @@ first asks. A tank's capacity is the volume of its box, so resizing the tank cha
 A new boat's engines are items of this library: the first-run wizard hangs her outboards on her transom's mounts
 and beds her inboards on her bottom. The example vessel carries its items too. A host that does not pass the
 library still opens such a plan, with each item drawn as a plain box of its size.
+
+## A Boat's Gear
+
+A vessel plan's recipe takes `gear`: what is fixed to her hull, from propellers on their shafts to the
+windows in her sides. The first-run wizard proposes it for a new boat, the house settings propose it again
+when a choice there changes, and a check measures each part where it is drawn. Every size and clearance is a
+maker's or a published rule's, and each is listed beside its source in
+[A Boat's Gear](https://github.com/qant-au/axonometra/blob/main/docs/vessel-gear.md), with what is not
+checked. A proposal is a starting point for a drawing, not a design.
 
 ## Versions
 
