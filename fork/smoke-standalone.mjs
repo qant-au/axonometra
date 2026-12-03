@@ -394,6 +394,23 @@ try {
   await new Promise((ok) => setTimeout(ok, 2500));
   const tank = await page.evaluate(async (TANK) => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.floors.find((f) => f.id === "deck_bilge").furniture.map((f) => [f.type === TANK, f.z, f.mount_y > 0]), TANK);
   if (JSON.stringify(tank) !== "[[true,3,true]]") failures.push(`the tank was saved as ${JSON.stringify(tank)}`);
+  // back inside her, the 3D view draws it in her bilge on its two saddles (frontend/src/vessel/bearers.ts)
+  await page.evaluate(async () => {
+    window.axonometra.element.shadowRoot.querySelector("axonometra-editor").updateFurniture({ z: 0 });
+    await new Promise((ok) => setTimeout(ok, 500));
+    [...window.axonometra.element.shadowRoot.querySelectorAll(".fp3d-seg button")].find((b) => b.textContent.trim() === "3D")?.click();
+  });
+  await page.waitForFunction(() => window.axonometra.element.shadowRoot.querySelector("axonometra-view3d")?.shadowRoot?.querySelector("canvas"), { timeout: 15000 }).catch(() => failures.push("the 3D view did not open on the boat with a tank in her bilge"));
+  // on its own level, so the sole over it does not hide it
+  const level = await page.evaluate(() => {
+    const roots = [window.axonometra.element.shadowRoot, window.axonometra.element.shadowRoot.querySelector("axonometra-view3d")?.shadowRoot].filter(Boolean);
+    const chip = roots.flatMap((r) => [...r.querySelectorAll("button")]).find((b) => b.textContent.trim() === "Bilge");
+    chip?.click();
+    return !!chip;
+  });
+  if (!level) failures.push("the 3D view offers no Bilge level");
+  await new Promise((ok) => setTimeout(ok, 4000));
+  await page.screenshot({ path: join(shots, "standalone-smoke-marine-3d.png") });
 } finally {
   await browser.close();
   server.close();

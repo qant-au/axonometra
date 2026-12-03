@@ -5,6 +5,7 @@ import { bodyMesh, ringsMesh, tubeGeometry } from "../hull/mesh.ts";
 import { axes, hullMiddle } from "../hull/stability.ts";
 import { bulbGeometry, foilGeometry, type Vec3 } from "../hull/parts.ts";
 import { ribTube } from "../hull/tube.ts";
+import { bearerMeshes } from "./bearers.ts";
 import { vesselFloat } from "./load.ts";
 import { across, vesselShells } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
@@ -58,9 +59,13 @@ export interface VesselScene {
   water: { point: Vec3; up: Vec3 } | null;
 }
 
-/** A vessel plan in 3D: the hull's plates, its components as boxes, and the water where her load puts it. */
+/**
+ * A vessel plan in 3D: the hull's plates, what the items under her sole stand on, the recipe's components as boxes,
+ * and the water where her load puts it.
+ */
 export function vesselScene(building: unknown, spec: VesselSpec): VesselScene {
   const meshes = vesselMeshes(spec);
+  for (const b of bearerMeshes(building, vesselShells(spec))) meshes.push({ name: "bearer", ...b, color: PLATE });
   const f = vesselFloat(building, spec);
   for (const p of f.placed) meshes.push({ name: p.name, ...box(p.at, p.size), color: COMPONENT });
   const { up } = axes(f.attitude.heel, f.attitude.trim);

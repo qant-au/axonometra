@@ -16,6 +16,8 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   outside the hull that hangs on no transom mount. Each is measured against the hull itself, at the item's
   own heights and as it is turned. A row shows its item in the plan; where something clears it, a button
   stands the item on her bottom or hangs the outboard on its mount.
+- In 3D a marine item under the sole stands on plates cut to her bottom: two saddles across a tank, two
+  bearers along an engine or a generator. They follow the item as it is moved, turned, resized or lifted.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.
