@@ -30,6 +30,8 @@ export interface VesselSpec {
   bulbs?: BulbSpec[];
   /** Outboard mounts across the transom (or its setback): "outboard", or "outboard 1", "outboard 2" … */
   outboards?: number;
+  /** What her owner stated of her, kept to set against what is drawn: her draft (m; draft.ts). */
+  stated?: { draft?: number };
   /** What is fixed to her under the water: propellers on their shafts, pods, legs, rudders, thruster tunnels (hull/gear.ts). */
   gear?: GearSpec;
   /**

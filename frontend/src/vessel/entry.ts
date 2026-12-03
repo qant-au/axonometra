@@ -2,3 +2,4 @@
 export { vesselMeshes, vesselScene, type VesselMesh, type VesselScene } from "./meshes.ts";
 export { skinLines } from "./lines.ts";
 export { vesselCheck } from "./check.ts";
+export { vesselDraft, type Draft } from "./draft.ts";

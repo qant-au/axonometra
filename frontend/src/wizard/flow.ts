@@ -73,7 +73,8 @@ export function vesselProblems(b: VesselBasics): (keyof VesselBasics)[] {
 export function vesselPlan(b: VesselBasics): Building & { vessel: VesselSpec } {
   const type = hullType(b.hull);
   if (!type) throw new Error("no hull chosen");
-  const fitted = type.recipe(b);
+  // the draft she was given is kept with her, to set against what is drawn as her gear is added (vessel/draft.ts)
+  const fitted = { ...type.recipe(b), stated: { draft: b.draft } };
   return equippedPlan(fitted, proposeEquipment(engineDetails(b), fitted));
 }
 

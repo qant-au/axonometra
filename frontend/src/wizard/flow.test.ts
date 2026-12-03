@@ -172,6 +172,7 @@ test("first run: finishing a boat writes a vessel plan on the hull at her size w
   assert.equal((v.hull as { plate: { length: number } }).plate.length, 7.2);
   assert.equal(v.outboards, 2);
   assert.deepEqual(carried(building).map((c) => [c.on, c.item, c.at[1]]), [["deck_sole", "outboard_147kw", -0.33], ["deck_sole", "outboard_147kw", 0.33]]);
+  assert.deepEqual(v.stated, { draft: 0.36 }, "the draft she was given is kept with her");
   assert.deepEqual(building.floors[1].rooms.map((r) => r.name), ["Cockpit", "Motor well"], "her decks");
 
   const inboard = vesselPlan(boat({ engine: "inboard", engines: 1 }).vessel);
