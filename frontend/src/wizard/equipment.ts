@@ -1,94 +1,112 @@
-// Axonometra: the equipment a boat's details become: her engines, tanks and batteries as the generic components a
-// vessel plan carries (a mass and a box, vessel/spec.ts), placed where such things usually go, for the editor to move
-// later. The first-run wizard asks only for the engines (flow.ts); tanks and batteries come with a boat's readings.
+// Axonometra: the equipment a boat's details become: her engines as items of the marine library (vessel/components.ts)
+// on her plan's levels, for the editor to move later. Outboards hang on her transom's mounts and inboards are bedded on
+// her bottom, each where the placement check (vessel/check.ts) has nothing to say. The first-run wizard asks only for
+// the engines (flow.ts); tanks and batteries come with a boat's readings.
 
-import { hullCount, outboardRoom, vesselBodies, vesselMounts } from "../vessel/shell.ts";
-import type { VesselComponent, VesselSpec } from "../vessel/spec.ts";
-import type { EngineDetails, TankDetails, TankFluid, VesselDetails } from "./details.ts";
+import { SHAFT } from "../hull/open.ts";
+import { bodyRange } from "../hull/sections.ts";
+import { centroid, type Building, type Furniture } from "../model.ts";
+import { bedHeight, insideHull, onMount } from "../vessel/check.ts";
+import { MARINE, RECORDS } from "../vessel/components.ts";
+import { vesselBuilding } from "../vessel/plan.ts";
+import { outboardRoom, vesselMounts, vesselShells, type Shell } from "../vessel/shell.ts";
+import type { VesselSpec } from "../vessel/spec.ts";
+import type { EngineDetails, VesselDetails } from "./details.ts";
 
-export interface ProposedComponent {
+export interface ProposedItem {
   /** Unique in the proposal: where it came from and its key there. */
   key: string;
-  from: "engine" | "tank" | "battery" | "hull";
   include: boolean;
-  component: VesselComponent;
+  /** The library's item for it: its id in the marine pack. */
+  item: string;
 }
 
-/** What a full tank's contents weigh (kg/m³). */
-const DENSITY: Record<TankFluid, number> = { fuel: 740, freshWater: 1000, wasteWater: 1010, blackWater: 1020, liveWell: 1025, lubrication: 880, gas: 550 };
-const FLUID: Record<TankFluid, string> = { fuel: "Fuel", freshWater: "Fresh Water", wasteWater: "Grey Water", blackWater: "Black Water", liveWell: "Live Well", lubrication: "Oil", gas: "Gas" };
+type Size = [number, number, number];
 
-const r1 = (v: number) => Math.round(v * 10) / 10;
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const mm = (v: number) => Math.round(v * 1000) / 1000;
+/** An engine's power (kW): its class, which its id carries. */
+const power = (id: string) => Number(/_(\d+)kw$/.exec(id)?.[1]);
+/** The shaft a mounting height is nearest. */
+const shaft = (height: number) => Object.values(SHAFT).reduce((best, s) => (Math.abs(s - height) < Math.abs(best - height) ? s : best));
 
-/** An engine's mass (kg): from its power when known. */
-export function engineMass(e: EngineDetails): number {
-  const kw = e.power ? e.power / 1000 : null;
-  if (e.kind === "outboard" || !e.kind) return kw ? Math.round(40 + 1.75 * kw) : 150;
-  return kw ? Math.round(100 + 3 * kw) : 300;
+/**
+ * The library's engine for one of hers: of the power she gives, the nearest. Where she gives none it is the smallest
+ * of its kind, and of the outboards the smallest on the shaft her transom is cut for.
+ */
+export function engineItem(e: EngineDetails, spec: VesselSpec): string {
+  const outboard = e.kind === "outboard" || !e.kind;
+  const classes = Object.keys(RECORDS)
+    .filter((id) => RECORDS[id].kind === "engine" && (RECORDS[id].mount === "transom") === outboard)
+    .sort((a, b) => power(a) - power(b));
+  // of equals the first, which is the smallest
+  const nearest = (off: (id: string) => number) => classes.reduce((best, id) => (off(id) < off(best) ? id : best));
+  if (e.power) return nearest((id) => Math.abs(power(id) - e.power! / 1000));
+  return outboard ? nearest((id) => Math.abs(shaft(RECORDS[id].transom!) - shaft(spec.open.transom.height))) : classes[0];
 }
 
-/** A tank's mass when full (kg): the contents, and the tank itself. */
-export function tankMass(t: TankDetails): number {
-  const cap = t.capacity ?? 0.1;
-  return Math.round(cap * DENSITY[t.fluid] + 10 + cap * 50);
+/** The proposal for a boat on this hull: the library's item for each of her engines. */
+export function proposeEquipment(details: VesselDetails, spec: VesselSpec): ProposedItem[] {
+  return details.engines.map((e) => ({ key: `engine:${e.id}`, include: true, item: engineItem(e, spec) }));
 }
 
-/** Her length overall and greatest beam (m), whatever her hull is given as. */
-function measures(spec: VesselSpec): { length: number; beam: number } {
-  const h = spec.hull;
-  if ("plate" in h) return h.plate;
-  if ("shipd" in h) return { length: h.shipd[0], beam: h.shipd[3] * h.shipd[0] };
-  return h.parametric;
+/**
+ * How far above its level a box stands when it is bedded on her bottom, to the millimetre above; null where it does
+ * not stand inside her plating so.
+ */
+function bedLift(shell: Shell, elevation: number, x: number, z: number, [w, d, h]: Size): number | null {
+  const box = { x, z, w, d, rotation: 0, y: elevation, h };
+  const bed = bedHeight(shell, box);
+  if (bed === null) return null;
+  const lift = Math.max(0, Math.ceil((bed - elevation) * 1000 - 1e-6) / 1000);
+  return insideHull(shell, { ...box, y: elevation + lift }) ? lift : null;
 }
 
-/** The proposal for a boat on this hull (the recipe as fitted, without components). */
-export function proposeEquipment(details: VesselDetails, spec: VesselSpec, template: VesselComponent[] = []): ProposedComponent[] {
-  if (!details.engines.length && !details.tanks.length && !details.batteries.length)
-    return template.map((c, i) => ({ key: `hull:${i}`, from: "hull", include: true, component: structuredClone(c) }));
-  const p = measures(spec);
-  const sole = spec.open.sole;
-  // where the i-th of n stands across the boat: side by side on one hull, shared out over a multihull's
-  const centres = hullCount(spec) > 1 ? vesselBodies(spec).map((b) => b.center) : [0];
-  const abreast = (i: number, n: number, gap: number) => {
-    const m = centres.length;
-    const inHull = Math.ceil((n - (i % m)) / m);
-    return r3(centres[i % m] + (Math.floor(i / m) - (inHull - 1) / 2) * gap);
-  };
-  const out: ProposedComponent[] = [];
-  const outboards = details.engines.filter((e) => e.kind === "outboard" || !e.kind);
+/**
+ * Her plan with what the owner kept on it. Outboards hang on her transom's mounts, as many as it takes; any more stand
+ * in the middle of her first room, where the editor puts a new item, for the owner to place. Inboards stand on her
+ * bilge level a quarter of her length from her stern, shared out over her hulls and bedded on her bottom: abreast, a
+ * breadth between them, and those that do not stand so in further rows forward, a length between the rows.
+ */
+export function equippedPlan(spec: VesselSpec, proposal: ProposedItem[]): Building & { vessel: VesselSpec } {
+  const kept = proposal.filter((p) => p.include).map((p) => ({ ...p, record: RECORDS[p.item], size: RECORDS[p.item].size! }));
+  const outboards = kept.filter((p) => p.record.mount === "transom");
   const hung = Math.min(outboards.length, outboardRoom(spec));
-  outboards.forEach((e, i) => {
-    const mount = i < hung ? (hung === 1 ? "outboard" : `outboard ${i + 1}`) : undefined;
-    const c: VesselComponent = { name: `Outboard (${e.id})`, mass: engineMass(e), size: [0.8, 1.6, 0.6] };
-    out.push({ key: `engine:${e.id}`, from: "engine", include: true, component: mount ? { ...c, mount, offset: [-0.45, 0.1, 0] } : { ...c, at: [r3(p.length * 0.1), sole + 0.8, 0] } });
-  });
-  const inboards = details.engines.filter((e) => e.kind && e.kind !== "outboard");
-  inboards.forEach((e, i) => {
-    out.push({ key: `engine:${e.id}`, from: "engine", include: true, component: { name: `Engine (${e.id})`, mass: engineMass(e), size: [1.0, 0.7, 0.7], at: [r3(p.length * 0.25), r3(sole + 0.2), abreast(i, inboards.length, 0.8)] } });
-  });
-  details.tanks.forEach((t, i) => {
-    const cap = t.capacity ?? 0.1;
-    const h = 0.3;
-    const w = Math.min(p.beam * 0.4, Math.sqrt(cap / h));
-    const l = cap / h / w;
-    const z = r3((i - (details.tanks.length - 1) / 2) * (w + 0.05));
-    out.push({ key: `tank:${t.id}`, from: "tank", include: true, component: { name: `${FLUID[t.fluid]} Tank (${t.id}), ${Math.round(cap * 1000)} L`, mass: tankMass(t), size: [r3(l), h, r3(w)], at: [r3(p.length * 0.31), r3(sole - 0.2), z] } });
-  });
-  details.batteries.forEach((b, i) => {
-    out.push({ key: `battery:${b.id}`, from: "battery", include: true, component: { name: `Battery (${b.id})`, mass: r1(b.capacity ? b.capacity * 0.28 : 30), size: [0.35, 0.25, 0.2], at: [r3(p.length * 0.06), r3(sole + 0.23), r3(p.beam * 0.2 - i * 0.25)] } });
-  });
-  return out;
-}
+  const building = vesselBuilding({ ...spec, outboards: hung });
+  const shells = vesselShells(building.vessel);
+  const bilge = building.floors.find((f) => f.id === "deck_bilge")!;
+  const sole = building.floors.find((f) => f.id === "deck_sole")!;
+  const item = (p: (typeof kept)[number], at: Pick<Furniture, "x" | "z"> & Partial<Furniture>): Furniture => {
+    const [w, d, h] = p.size;
+    return { id: `furniture_${p.key.replace(/[^A-Za-z0-9]+/g, "_")}`, type: MARINE + p.item, rotation: 0, w, d, h, variant: null, ...at };
+  };
 
-/** The recipe with what the owner kept, and as many outboard mounts as hang on the transom. */
-export function withEquipment(spec: VesselSpec, proposal: ProposedComponent[]): VesselSpec {
-  const components = proposal.filter((p) => p.include).map((p) => structuredClone(p.component));
-  // the outboards kept are hung again from the first mount on, so leaving one out leaves no gap
-  const hung = components.filter((c) => c.mount?.startsWith("outboard"));
-  hung.forEach((c, i) => (c.mount = hung.length === 1 ? "outboard" : `outboard ${i + 1}`));
-  const next: VesselSpec = { ...structuredClone(spec), outboards: hung.length, components };
-  // an outboard hangs on a mount only when the transom has room for it (the mounts would refuse the recipe)
-  vesselMounts(next);
-  return next;
+  const mounts = vesselMounts(building.vessel, shells);
+  const [cx, cz] = centroid(sole.rooms[0].points);
+  outboards.forEach((p, i) => sole.furniture.push(item(p, i < hung ? onMount(mounts[i], p.record, p.size[0], p.size[2], sole.elevation) : { x: mm(cx), z: mm(cz) })));
+
+  const inboards = kept.filter((p) => p.record.mount === "bed");
+  shells.forEach((shell, k) => {
+    let rest = inboards.filter((_, i) => i % shells.length === k);
+    const [aft, fore] = bodyRange(shell.open.inner);
+    const x0 = mm(aft + 0.25 * (fore - aft));
+    for (let row = 0; rest.length; row++) {
+      const [w, d] = rest[0].size;
+      const x = mm(x0 + row * 2 * w);
+      const abreast = (n: number) => rest.slice(0, n).map((p, i) => {
+        const z = mm(shell.center + (i - (n - 1) / 2) * 2 * d);
+        return { p, z, lift: bedLift(shell, bilge.elevation, x, z, p.size) };
+      });
+      // as many abreast as stand in this row
+      let n = rest.length;
+      while (n > 0 && abreast(n).some((b) => b.lift === null)) n--;
+      if (n) for (const b of abreast(n)) bilge.furniture.push(item(b.p, { x, z: b.z, ...(b.lift ? { mount_y: b.lift } : {}) }));
+      else if (x > fore) {
+        // none stands anywhere forward of the first row: there they go, for the placement check to report
+        for (const p of rest) bilge.furniture.push(item(p, { x: x0, z: shell.center }));
+        break;
+      }
+      rest = rest.slice(n);
+    }
+  });
+  return building;
 }

@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shipdFeasible } from "../hull/shipd.ts";
 import { EXAMPLE_VESSELS } from "../plans/examples.ts";
+import type { Building } from "../model.ts";
+import { vesselCheck } from "../vessel/check.ts";
+import { MARINE, RECORDS } from "../vessel/components.ts";
 import { outboardRoom, vesselMounts } from "../vessel/shell.ts";
 import { vesselOf, type VesselSpec } from "../vessel/spec.ts";
-import { EXAMPLE_DETAILS, noDetails } from "./details.ts";
-import { engineMass, proposeEquipment, tankMass, withEquipment } from "./equipment.ts";
-import { finish, MAX_ENGINES, outboardsFit, problems, ready, startState, vesselDefaults, vesselProblems, vesselSpec, type FirstRunState, type VesselBasics } from "./flow.ts";
+import { EXAMPLE_DETAILS, type EngineDetails } from "./details.ts";
+import { engineItem, equippedPlan, proposeEquipment } from "./equipment.ts";
+import { finish, MAX_ENGINES, outboardsFit, problems, ready, startState, vesselDefaults, vesselPlan, vesselProblems, type FirstRunState, type VesselBasics } from "./flow.ts";
 import { HULL_TYPES, hullType } from "./hulls.ts";
 import { CARAVAN_SIZES, caravanPlan, caravanProblems, HOUSE_DEFAULTS, housePlan, houseProblems, MAX_LEVELS } from "./structures.ts";
 
@@ -19,6 +22,8 @@ const boat = (change: Partial<VesselBasics> = {}): FirstRunState => ({ ...startS
 const of = (hull: string, change: Partial<VesselBasics> = {}): VesselBasics => ({ ...vesselDefaults(hull), ...change });
 const shipd = (spec: VesselSpec) => (spec.hull as { shipd: number[] }).shipd;
 const near = (a: number, b: number, eps: number, what: string) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} vs ${b}`);
+/** What stands on a plan's levels: each item's id, its id in the marine library, and where it stands: along, across and above its level. */
+const carried = (b: Building) => b.floors.flatMap((f) => f.furniture.map((i) => ({ on: f.id, id: i.id, item: i.type.slice(MARINE.length), at: [i.x, i.z, i.mount_y ?? 0] })));
 
 test("first run: two pages, what to plan and its basics; every kind starts with basics that can be finished", () => {
   const s = startState();
@@ -75,10 +80,9 @@ test("first run: the plate boat is fitted to her length, beam and draft", () => 
   const own = (EXAMPLE.hull as typeof fitted.hull & { plate: typeof p }).plate;
   assert.deepEqual([p.length, p.beam, p.draft], [7.8, 2.6, 0.4]);
   assert.ok(Math.abs(p.transom / p.beam - own.transom / own.beam) < 1e-3, "the shape stays");
-  assert.equal(fitted.components, undefined, "her engines come from the basics");
   assert.deepEqual(RECIPE.hull, EXAMPLE.hull, "at her own measures, her own hull");
   assert.deepEqual(RECIPE.open, EXAMPLE.open);
-  assert.equal(EXAMPLE.components!.length, 4, "the example is not changed");
+  assert.equal(own.length, 6.5, "the example is not changed");
 });
 
 test("first run: a family's hull is fitted to her measures: the length hers, the breadths by her beam, her draft under the family's freeboard", () => {
@@ -107,34 +111,57 @@ test("first run: a family's hull is fitted to her measures: the length hers, the
   assert.equal(cat.open.transom.width, 0, "her transoms stay whole");
 });
 
-test("first run: equipment from a boat's readings: outboards on their mounts, tanks full, a battery", () => {
+test("first run: an engine is the library's of its power; with none given the smallest, of the outboards the smallest on her transom's shaft", () => {
+  const item = (e: Partial<EngineDetails>, height = 0.635) => engineItem({ id: "x", ...e }, { ...RECIPE, open: { ...RECIPE.open, transom: { ...RECIPE.open.transom, height } } });
+  assert.equal(item({ kind: "outboard", power: 110000 }), "outboard_85kw", "110 kW is nearer 85 than 147");
+  assert.equal(item({ kind: "outboard", power: 300000 }), "outboard_221kw");
+  assert.equal(item({ kind: "inboard", power: 80000 }), "inboard_59kw");
+  assert.equal(item({ kind: "sterndrive", power: 200000 }), "inboard_235kw", "a sterndrive's engine stands in her");
+  assert.equal(item({}), "outboard_147kw", "an engine of unknown kind is an outboard; her transom is cut for the extra-long shaft");
+  assert.equal(item({ kind: "outboard" }, 0.5), "outboard_37kw", "the long shaft");
+  assert.equal(item({ kind: "outboard" }, 0.38), "outboard_37kw", "the library has no outboard on the short shaft: the nearest");
+  assert.equal(item({ kind: "inboard" }), "inboard_21kw");
+  // what it places has its maker's box, and an outboard its shaft's transom height
+  for (const [id, r] of Object.entries(RECORDS).filter(([, r]) => r.kind === "engine")) assert.ok(r.size?.every((v) => v > 0) && (r.mount === "bed" || r.transom! > 0), id);
+});
+
+test("first run: equipment from a boat's readings: her engines as the library's items, outboards hung on their mounts", () => {
   const proposed = proposeEquipment(EXAMPLE_DETAILS, RECIPE);
-  assert.deepEqual(proposed.map((e) => e.key), ["engine:port", "engine:starboard", "tank:fuel.main", "battery:start"]);
-  assert.deepEqual(proposed.slice(0, 2).map((e) => e.component.mount), ["outboard 1", "outboard 2"]);
-  assert.equal(engineMass({ id: "x", kind: "outboard", power: 110000 }), 233);
-  assert.equal(engineMass({ id: "x" }), 150, "an engine of unknown kind and power is taken as an outboard");
-  assert.equal(tankMass({ id: "f", fluid: "fuel", capacity: 0.2 }), 168);
-  assert.ok(proposed.every((e) => e.include));
-  assert.deepEqual(proposed.map((e) => e.component.name), ["Outboard (port)", "Outboard (starboard)", "Fuel Tank (fuel.main), 200 L", "Battery (start)"]);
+  assert.deepEqual(proposed, [
+    { key: "engine:port", include: true, item: "outboard_85kw" },
+    { key: "engine:starboard", include: true, item: "outboard_85kw" },
+  ]);
+  const b = equippedPlan(RECIPE, proposed);
+  assert.equal(b.vessel.outboards, 2);
+  assert.equal(b.vessel.components, undefined, "nothing is carried in her recipe");
+  const mounts = vesselMounts(b.vessel);
+  const sole = b.floors.find((f) => f.id === "deck_sole")!;
+  assert.deepEqual(sole.furniture.map((i) => [i.id, i.type, i.z, i.rotation]), [
+    ["furniture_engine_port", MARINE + "outboard_85kw", -0.33, 0],
+    ["furniture_engine_starboard", MARINE + "outboard_85kw", 0.33, 0],
+  ]);
+  // each as its maker draws it: its box as it comes, the bracket's seat at the mount
+  const { size, clamp } = RECORDS.outboard_85kw;
+  for (const [i, it] of sole.furniture.entries()) {
+    assert.deepEqual([it.w, it.d, it.h], size);
+    near(it.x + (clamp![0] - 0.5) * it.w, mounts[i].at[0], 1e-3, "the seat fore and aft");
+    near(sole.elevation + it.mount_y! + clamp![1] * it.h, mounts[i].at[1], 1e-3, "the seat's height");
+  }
+  assert.deepEqual(vesselCheck(b, b.vessel), []);
 });
 
-test("first run: no readings of equipment, and the hull's own is proposed", () => {
-  const proposed = proposeEquipment({ ...noDetails(), length: 6.5 }, RECIPE, EXAMPLE.components);
-  assert.deepEqual(proposed.map((e) => e.component.name), EXAMPLE.components!.map((c) => c.name));
-  assert.ok(proposed.every((e) => e.from === "hull"));
-});
-
-test("first run: leaving an outboard out hangs the other on the first mount; more than the transom takes stand inside", () => {
+test("first run: leaving an outboard out hangs the other on the one mount; more than the transom takes stand in her for the owner to place", () => {
   const proposed = proposeEquipment(EXAMPLE_DETAILS, RECIPE);
   proposed[0].include = false;
-  const spec = withEquipment(RECIPE, proposed);
-  assert.equal(spec.outboards, 1);
-  assert.deepEqual(spec.components!.filter((c) => c.mount).map((c) => c.mount), ["outboard"]);
-  const many = proposeEquipment({ ...EXAMPLE_DETAILS, engines: Array.from({ length: 5 }, (_, i) => ({ id: `e${i}`, kind: "outboard" as const })) }, RECIPE);
+  const one = equippedPlan(RECIPE, proposed);
+  assert.equal(one.vessel.outboards, 1);
+  assert.deepEqual(carried(one).map((c) => [c.id, c.at[1]]), [["furniture_engine_starboard", 0]]);
+  const many = equippedPlan(RECIPE, proposeEquipment({ ...EXAMPLE_DETAILS, engines: Array.from({ length: 5 }, (_, i) => ({ id: `e${i}`, kind: "outboard" as const })) }, RECIPE));
   const room = outboardRoom(RECIPE);
-  assert.equal(many.filter((p) => p.component.mount).length, room);
-  assert.ok(many.slice(room).every((p) => p.component.at), "the rest stand in the boat for the owner to place");
-  assert.doesNotThrow(() => withEquipment(RECIPE, many));
+  assert.equal(many.vessel.outboards, room);
+  assert.deepEqual(carried(many).slice(0, room).map((c) => c.at[1]), vesselMounts(many.vessel).map((m) => m.at[2]));
+  const rest = carried(many).slice(room);
+  assert.ok(rest.length === 5 - room && rest.every((c) => c.on === "deck_sole" && c.at[0] > 1 && c.at[2] === 0), "the rest stand on her sole, in the middle of her cockpit");
 });
 
 test("first run: finishing a boat writes a vessel plan on the hull at her size with her engines, opened in 3D", () => {
@@ -144,42 +171,59 @@ test("first run: finishing a boat writes a vessel plan on the hull at her size w
   assert.ok(v, "a vessel plan");
   assert.equal((v.hull as { plate: { length: number } }).plate.length, 7.2);
   assert.equal(v.outboards, 2);
-  assert.deepEqual(v.components!.map((c) => [c.name, c.mount]), [["Outboard (1)", "outboard 1"], ["Outboard (2)", "outboard 2"]]);
+  assert.deepEqual(carried(building).map((c) => [c.on, c.item, c.at[1]]), [["deck_sole", "outboard_147kw", -0.33], ["deck_sole", "outboard_147kw", 0.33]]);
   assert.deepEqual(building.floors[1].rooms.map((r) => r.name), ["Cockpit", "Motor well"], "her decks");
 
-  const inboard = vesselSpec(boat({ engine: "inboard", engines: 1 }).vessel);
-  assert.equal(inboard.outboards, 0);
-  assert.deepEqual(inboard.components!.map((c) => [c.name, !!c.at]), [["Engine (1)", true]]);
-  const none = vesselSpec(boat({ engines: 0 }).vessel);
-  assert.equal(none.outboards, 0);
-  assert.deepEqual(none.components, []);
+  const inboard = vesselPlan(boat({ engine: "inboard", engines: 1 }).vessel);
+  assert.equal(inboard.vessel.outboards, 0);
+  assert.deepEqual(carried(inboard).map((c) => [c.on, c.item, c.at[1]]), [["deck_bilge", "inboard_21kw", 0]]);
+  const none = vesselPlan(boat({ engines: 0 }).vessel);
+  assert.equal(none.vessel.outboards, 0);
+  assert.deepEqual(carried(none), []);
 });
 
 test("first run: every hull type finishes into a plan of her: her sole, her engines where her type has them", () => {
   const rooms = (hull: string, change: Partial<VesselBasics> = {}) => {
     const { building, open } = finish({ ...startState(), kind: "vessel", vessel: of(hull, change) });
     assert.equal(open, "view");
-    return { v: vesselOf(building)!, floors: building.floors.map((f) => [f.name, f.rooms.map((r) => r.name)]) };
+    return { v: vesselOf(building)!, items: carried(building), floors: building.floors.map((f) => [f.name, f.rooms.map((r) => r.name)]) };
   };
   for (const [hull, room] of [["fin-keel-sloop", "Cabin"], ["semi-displacement-cruiser", "Cabin"], ["planing-cruiser", "Cabin"], ["rib", "Cockpit"], ["launch", "Cockpit"]]) {
-    const { v, floors } = rooms(hull);
+    const { v, items, floors } = rooms(hull);
     assert.deepEqual(floors, [["Bilge", []], ["Sole", [room]]], hull);
     assert.equal(shipd(v)[0], hullType(hull)!.measures.length, `${hull}: her family's hull at her length`);
-    assert.equal(v.components!.length, hullType(hull)!.engines, `${hull}: her engines`);
+    assert.equal(items.length, hullType(hull)!.engines, `${hull}: her engines`);
   }
-  // a sloop's engine stands in her; a RIB's outboard hangs on her transom's face, and a second beside it
-  assert.deepEqual(rooms("fin-keel-sloop").v.components!.map((c) => [c.name, c.at![2]]), [["Engine (1)", 0]]);
-  const rib = rooms("rib", { engines: 2 }).v;
-  assert.deepEqual([rib.outboards, rib.components!.map((c) => c.mount), vesselMounts(rib).map((m) => m.at[2])], [2, ["outboard 1", "outboard 2"], [-0.33, 0.33]]);
-  assert.ok(rib.tube, "inside her tube");
+  // a sloop's engine stands in her bilge; a RIB's outboard hangs on her transom's face, and a second beside it
+  assert.deepEqual(rooms("fin-keel-sloop").items.map((c) => [c.on, c.item, c.at[1]]), [["deck_bilge", "inboard_21kw", 0]]);
+  const rib = rooms("rib", { engines: 2 });
+  assert.deepEqual([rib.v.outboards, rib.items.map((c) => c.at[1]), vesselMounts(rib.v).map((m) => m.at[2])], [2, [-0.33, 0.33], [-0.33, 0.33]]);
+  assert.ok(rib.v.tube, "inside her tube");
   // a catamaran: a sole in each hull under her bridge deck, an engine in each hull, or an outboard on each
   const cat = rooms("catamaran");
   assert.deepEqual(cat.floors, [["Bilge", []], ["Sole", ["Port Hull", "Starboard Hull"]], ["Bridge Deck", ["Bridge Deck"]]]);
-  assert.deepEqual(cat.v.components!.map((c) => [c.name, c.at![2]]), [["Engine (1)", -2.6], ["Engine (2)", 2.6]]);
-  const hung = rooms("catamaran", { engine: "outboard" }).v;
-  assert.deepEqual([hung.outboards, vesselMounts(hung).map((m) => m.at[2])], [2, [-2.6, 2.6]]);
-  // twin inboards on one hull stand side by side
-  assert.deepEqual(rooms("planing-cruiser").v.components!.map((c) => c.at![2]), [-0.4, 0.4]);
+  assert.deepEqual(cat.items.map((c) => [c.on, c.at[1]]), [["deck_bilge", -2.6], ["deck_bilge", 2.6]]);
+  const hung = rooms("catamaran", { engine: "outboard" });
+  assert.deepEqual([hung.v.outboards, hung.items.map((c) => c.at[1]), vesselMounts(hung.v).map((m) => m.at[2])], [2, [-2.6, 2.6], [-2.6, 2.6]]);
+  // twin inboards on one hull stand side by side, a breadth between them; four on a small boat in two rows, a length between
+  assert.deepEqual(rooms("planing-cruiser").items.map((c) => c.at[1]), [-0.485, 0.485]);
+  const four = rooms("fishing-boat-6.5m", { engine: "inboard", engines: 4 }).items;
+  assert.deepEqual(four.map((c) => c.at[1]), [-0.485, 0.485, -0.485, 0.485]);
+  near(four[2].at[0] - four[0].at[0], 2 * RECORDS.inboard_21kw.size![0], 1e-9, "the second row forward of the first");
+});
+
+test("first run: on every hull type, one to four engines of either kind stand where the placement check has nothing to say", () => {
+  for (const h of HULL_TYPES)
+    for (const engine of ["outboard", "inboard"] as const) {
+      const most = engine === "outboard" ? Math.min(MAX_ENGINES, outboardsFit(of(h.id, { engine }))!) : MAX_ENGINES;
+      for (let engines = 1; engines <= most; engines++) {
+        const b = vesselPlan(of(h.id, { engine, engines }));
+        const what = `${h.id} with ${engines} ${engine}`;
+        assert.equal(carried(b).length, engines, what);
+        assert.equal(new Set(carried(b).map((c) => c.id)).size, engines, `${what}: every id its own`);
+        assert.deepEqual(vesselCheck(b, b.vessel), [], what);
+      }
+    }
 });
 
 test("first run: a building is its footprint on every level, the basement below the ground floor, opened in the editor", () => {

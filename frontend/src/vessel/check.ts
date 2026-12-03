@@ -6,6 +6,7 @@ import { bottomPoint } from "../hull/parts.ts";
 import { bodyRange, halfAt, sheerAt } from "../hull/sections.ts";
 import type { Floor, Furniture } from "../model.ts";
 import { recordOf, type ComponentRecord } from "./components.ts";
+import type { Mount } from "../hull/open.ts";
 import { outboardRoom, vesselMounts, vesselShells, type Shell } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
@@ -141,6 +142,15 @@ function shellsOf(spec: VesselSpec): Shell[] {
   return shellsMade;
 }
 
+/**
+ * Where an outboard hangs on a mount, facing forward: its bracket's seat at the mount, so far along its box from its
+ * aft end and so far up it. For an item of this length and height on a floor at this height.
+ */
+export function onMount(mount: Mount, record: ComponentRecord, w: number, h: number, elevation: number): { x: number; z: number; rotation: number; mount_y: number } {
+  const [along, up] = record.clamp ?? [1, 0.5];
+  return { x: mm(mount.at[0] - (along - 0.5) * w), z: mm(mount.at[2]), rotation: 0, mount_y: mm(mount.at[1] - up * h - elevation) };
+}
+
 /** A plan's item as a box in the hull: it stands on its floor, or at its own height above it. */
 export function boxOf(floor: Pick<Floor, "elevation">, item: Pick<Furniture, "x" | "z" | "w" | "d" | "h" | "rotation" | "mount_y">): Box {
   return { x: item.x, z: item.z, w: item.w, d: item.d, rotation: item.rotation, y: floor.elevation + (item.mount_y ?? 0), h: item.h };
@@ -190,10 +200,8 @@ export function vesselCheck(building: unknown, spec: VesselSpec): Finding[] {
   hung.forEach((p, i) => {
     const mount = mounts[i];
     if (!mount) return say(p, "mount");
-    // its bracket's seat, with the motor facing forward: so far along its box from its aft end, and so far up it
-    const [along, up] = p.record.clamp ?? [1, 0.5];
-    const fix: Fix = { x: mm(mount.at[0] - (along - 0.5) * p.box.w), z: mm(mount.at[2]), rotation: 0, mount_y: mm(mount.at[1] - up * p.box.h - p.floor.elevation) };
-    const off = Math.max(Math.abs(p.item.x - fix.x!), Math.abs(p.item.z - fix.z!), Math.abs((p.item.mount_y ?? 0) - fix.mount_y!));
+    const fix = onMount(mount, p.record, p.box.w, p.box.h, p.floor.elevation);
+    const off = Math.max(Math.abs(p.item.x - fix.x), Math.abs(p.item.z - fix.z), Math.abs((p.item.mount_y ?? 0) - fix.mount_y));
     if (off > ON_MOUNT || p.item.rotation % 360 !== 0) say(p, "mount", { fix });
   });
 

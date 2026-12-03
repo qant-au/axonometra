@@ -170,31 +170,27 @@ const items: PackItem[] = [
   ...family("grey_water_tank", "tech", ["tank", "water", "waste"], [{ id: "grey_water_tank", en: "Grey Water Tank", de: "Grauwassertank", size: TANK, parts: tank("#8a949e") }]),
   ...family("black_water_tank", "tech", ["tank", "waste", "holding"], [{ id: "black_water_tank", en: "Black Water Tank", de: "Fäkalientank", size: TANK, parts: tank("#3a3f45") }]),
 
-  // The box from the maker's drawing: the cowl's reach forward and aft of the transom's face, twice its half breadth, and
-  // its height from the skeg to the cowl's top. The last figure is the transom height: the seat down to the plate.
+  // The box from the maker's drawing (vessel/components.ts): the cowl's reach forward and aft of the transom's face,
+  // twice its half breadth, and its height from the skeg to the cowl's top. The plate over the propeller is drawn the
+  // transom height below the seat.
   ...family(
     "outboard",
     "tech",
     ["engine", "motor", "outboard"],
-    (
-      [
-        ["outboard_37kw", "37 kW", [0.642, 0.378, 1.436], 0.525],
-        ["outboard_85kw", "85 kW", [0.828, 0.52, 1.624], 0.534],
-        ["outboard_147kw", "147 kW", [0.9, 0.572, 1.833], 0.635],
-        ["outboard_221kw", "221 kW", [0.932, 0.564, 1.889], 0.635],
-      ] as [string, string, [number, number, number], number][]
-    ).map(([id, variant, size, transom]): Entry => {
-      const [face, seat] = RECORDS[id].clamp!;
-      return { id, en: "Outboard", de: "Außenborder", variant, size, parts: outboard(face, seat, seat - transom / size[2]) };
+    ["37", "85", "147", "221"].map((kw): Entry => {
+      const id = `outboard_${kw}kw`;
+      const { clamp, transom, size } = RECORDS[id];
+      const [face, seat] = clamp!;
+      return { id, en: "Outboard", de: "Außenborder", variant: `${kw} kW`, size: size!, parts: outboard(face, seat, seat - transom! / size![2]) };
     }),
   ),
-  // Yanmar's data sheets: length with the gear, width, height.
-  ...family("inboard", "tech", ["engine", "motor", "diesel", "inboard"], [
-    { id: "inboard_21kw", en: "Inboard Diesel", de: "Einbaudiesel", variant: "21 kW", size: [0.715, 0.485, 0.545], parts: INBOARD },
-    { id: "inboard_59kw", en: "Inboard Diesel", de: "Einbaudiesel", variant: "59 kW", size: [0.909, 0.613, 0.675], parts: INBOARD },
-    { id: "inboard_110kw", en: "Inboard Diesel", de: "Einbaudiesel", variant: "110 kW", size: [1.151, 0.755, 0.772], parts: INBOARD },
-    { id: "inboard_235kw", en: "Inboard Diesel", de: "Einbaudiesel", variant: "235 kW", size: [1.34, 0.88, 0.766], parts: INBOARD },
-  ]),
+  // Their boxes are the maker's overall sizes with the gear (vessel/components.ts).
+  ...family(
+    "inboard",
+    "tech",
+    ["engine", "motor", "diesel", "inboard"],
+    ["21", "59", "110", "235"].map((kw): Entry => ({ id: `inboard_${kw}kw`, en: "Inboard Diesel", de: "Einbaudiesel", variant: `${kw} kW`, size: RECORDS[`inboard_${kw}kw`].size!, parts: INBOARD })),
+  ),
   // The makers' sizes in the shield: Cummins Onan's two, and Northern Lights' between them.
   ...family("generator", "energy", ["generator", "genset", "power"], [
     { id: "generator_4kw", en: "Generator", de: "Generator", variant: "4 kW", size: [0.662, 0.511, 0.524], parts: GENERATOR },

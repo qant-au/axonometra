@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Building, Furniture } from "../model.ts";
-import { EXAMPLE_VESSELS } from "../plans/examples.ts";
+import { EXAMPLE_VESSELS, examplePlan } from "../plans/examples.ts";
+import { vesselCheck } from "./check.ts";
 import { deckWeights, DESIGN, vesselFloat } from "./load.ts";
 import { MASS_DEFAULTS } from "./mass.ts";
 import { vesselScene } from "./meshes.ts";
@@ -11,7 +12,17 @@ import type { VesselSpec } from "./spec.ts";
 
 // Every test that depends on masses runs twice: with the plan's mass calculation on, and off (the default).
 const MODES = [true, false] as const;
-const spec = EXAMPLE_VESSELS["fishing-boat-6.5m"].spec;
+// The example boat's hull with her equipment as boxes in her recipe, as a plan carried it before the marine library:
+// such a plan is still read.
+const spec: VesselSpec = {
+  ...EXAMPLE_VESSELS["fishing-boat-6.5m"].spec,
+  components: [
+    { name: "Outboard 1", mass: 230, size: [0.8, 1.6, 0.6], mount: "outboard 1", offset: [-0.45, 0.1, 0] },
+    { name: "Outboard 2", mass: 230, size: [0.8, 1.6, 0.6], mount: "outboard 2", offset: [-0.45, 0.1, 0] },
+    { name: "Fuel Tank, 200 L", mass: 160, size: [1.2, 0.3, 0.8], at: [2.0, -0.05, 0] },
+    { name: "Battery", mass: 30, size: [0.35, 0.25, 0.2], at: [0.4, 0.38, 0.5] },
+  ],
+};
 const item = (x: number, z: number, mass: number | null, extra: Partial<Furniture> = {}): Furniture =>
   ({ id: `i${x}${z}`, type: "sideboard", x, z, rotation: 0, w: 0.6, d: 0.6, h: 0.5, variant: null, entity: null, power: null, ...(mass === null ? {} : { component: { mass } }), ...extra }) as Furniture;
 const plan = (mass: boolean, s: VesselSpec = spec, ...items: Furniture[]): Building => {
@@ -102,6 +113,23 @@ for (const mass of MODES) {
     else assert.ok(Math.abs(up[0]) < 1e-12 && Math.abs(up[2]) < 1e-12 && s.water!.point[1] === 0, "level, at the design waterline");
   });
 }
+
+test("the example boat with her equipment from the marine library floats as she did with it as boxes in her recipe", () => {
+  const { building } = examplePlan("fishing-boat-6.5m");
+  const own = EXAMPLE_VESSELS["fishing-boat-6.5m"].spec;
+  assert.equal(own.components, undefined, "what she carries is on her plan");
+  assert.deepEqual(vesselCheck(building, own), [], "and stands where the placement check has nothing to say");
+  (building.settings as { mass?: boolean }).mass = true;
+  const [was, is] = [vesselFloat(plan(true), spec), vesselFloat(building, own)];
+  assert.deepEqual(is.placed, []);
+  // the library's outboards are the makers' 275 kg where the boxes were 230 kg: within a tenth of her weight, a
+  // degree of trim and half a degree of heel, and she still drains
+  const deg = Math.PI / 180;
+  assert.ok(Math.abs(is.load!.displacement / was.load!.displacement - 1) < 0.1, `displacement ${is.load!.displacement} against ${was.load!.displacement}`);
+  assert.ok(Math.abs(is.attitude.trim - was.attitude.trim) < 1 * deg, `trim ${is.attitude.trim} against ${was.attitude.trim}`);
+  assert.ok(Math.abs(is.attitude.heel - was.attitude.heel) < 0.5 * deg, `heel ${is.attitude.heel} against ${was.attitude.heel}`);
+  assert.ok(is.drains!.ok && !is.capsizes, JSON.stringify(is.drains));
+});
 
 test("a catamaran floats on both her hulls: upright with an engine in each, heeled with one", () => {
   const engine = (z: number) => ({ name: `Engine ${z}`, mass: 300, size: [1, 0.7, 0.7] as [number, number, number], at: [3, 0.35, z] as [number, number, number] });

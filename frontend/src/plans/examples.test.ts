@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLOOR_MATERIALS, pointInPolygon, polygonArea, type Floor, type Room, type Vec2 } from "../model.ts";
 import { pointOnRoomEdge } from "../geometry/walls.ts";
-import { EXAMPLE_PLANS, examplePlan } from "./examples.ts";
+import { MARINE_LIBRARY } from "../host/marine.ts";
+import { vesselCheck } from "../vessel/check.ts";
+import { MARINE, recordOf, tankCapacity } from "../vessel/components.ts";
+import { vesselOf } from "../vessel/spec.ts";
+import { EXAMPLE_PLANS, EXAMPLE_VESSELS, examplePlan } from "./examples.ts";
 
 const names = Object.keys(EXAMPLE_PLANS);
 
@@ -121,4 +125,29 @@ test("the ranch home shows feet and inches; its basement lies below the ground",
   const { building } = examplePlan("ranch-home-basement");
   assert.equal(building.settings.units, "imperial");
   assert.ok(building.floors[0].elevation < 0);
+});
+
+test("an example vessel carries items of the marine library, each in its box there, where the placement check has nothing to say", () => {
+  for (const name of Object.keys(EXAMPLE_VESSELS)) {
+    const { building, warnings } = examplePlan(name);
+    assert.deepEqual(warnings, []);
+    const spec = vesselOf(building)!;
+    assert.equal(spec.components, undefined, `${name}: nothing is carried in her recipe`);
+    const items = building.floors.flatMap((f) => f.furniture);
+    assert.equal(items.length, EXAMPLE_VESSELS[name].items.length);
+    assert.equal(new Set(items.map((i) => i.id)).size, items.length, `${name}: every id its own`);
+    for (const i of items) {
+      const own = MARINE_LIBRARY.items.find((it) => MARINE + it.id === i.type);
+      assert.ok(own, `${name}: ${i.type} is in the library`);
+      // a tank is resized to what it holds; anything else is as it comes
+      if (recordOf(i.type)!.kind !== "tank") assert.deepEqual([i.w, i.d, i.h], own.size, i.type);
+    }
+    assert.deepEqual(vesselCheck(building, spec), [], name);
+  }
+  const boat = examplePlan("fishing-boat-6.5m").building;
+  assert.deepEqual(boat.floors.map((f) => [f.id, f.furniture.map((i) => i.type.slice(MARINE.length))]), [
+    ["deck_bilge", ["fuel_tank_petrol"]],
+    ["deck_sole", ["outboard_147kw", "outboard_147kw", "battery_agm_105ah"]],
+  ]);
+  assert.ok(Math.abs(tankCapacity(boat.floors[0].furniture[0])! - 0.2) < 1e-9, "200 litres");
 });

@@ -31,6 +31,10 @@ export interface ComponentRecord {
   fluid?: Fluid;
   /** An outboard: where its bracket seats on the top of the transom's outside face, as shares of its box along it (from its aft end) and up it. */
   clamp?: [number, number];
+  /** An outboard: the transom height its maker gives for its shaft (m). */
+  transom?: number;
+  /** An engine: its box as it comes (m), its length, breadth and height. The pack takes it from here, and so does a plan that is given its engines (wizard/equipment.ts). */
+  size?: [number, number, number];
   /** Where a boat's data reports it: the Signal K group its own key goes under. */
   path?: string;
 }
@@ -50,14 +54,28 @@ export const DENSITY: Record<Fluid, number> = { diesel: 830.6, petrol: 746.3, fr
 export const FUEL_TANK_WALL = 0.002;
 
 /**
- * The records, by the item's id in the pack. An item's size is in the pack, from the same source as its mass here. Made
- * in one call marked as free of side effects, so a bundle that asks for none of it carries none of it.
+ * The records, by the item's id in the pack. An item's size is in the pack, from the same source as its mass here; an
+ * engine's is here. Made in one call marked as free of side effects, so a bundle that asks for none of it carries none
+ * of it.
  */
 export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
   const tank = (fluid: Fluid, path: string): ComponentRecord => ({ kind: "tank", fluid, path });
-  /** An outboard from its maker's outline drawing (mm): how far it reaches forward and aft of the transom's face, its height, and its cowl's top above the seat. */
-  const outboard = (mass: number, [fore, aft]: [number, number], height: number, cowl: number): ComponentRecord => ({ kind: "engine", mount: "transom", mass, clamp: [aft / (fore + aft), (height - cowl) / height], path: "propulsion" });
-  const inboard = (mass: number): ComponentRecord => ({ kind: "engine", mount: "bed", mass, path: "propulsion" });
+  const m = (mm: number) => Math.round(mm) / 1000;
+  /**
+   * An outboard from its maker's outline drawing (mm): how far it reaches forward and aft of the transom's face, its
+   * breadth, its height, its cowl's top above the seat, and the transom height for its shaft.
+   */
+  const outboard = (mass: number, [fore, aft]: [number, number], breadth: number, height: number, cowl: number, transom: number): ComponentRecord => ({
+    kind: "engine",
+    mount: "transom",
+    mass,
+    clamp: [aft / (fore + aft), (height - cowl) / height],
+    transom: m(transom),
+    size: [m(fore + aft), m(breadth), m(height)],
+    path: "propulsion",
+  });
+  /** An inboard with its gear, from its maker's overall length, breadth and height (mm). */
+  const inboard = (mass: number, [length, breadth, height]: [number, number, number]): ComponentRecord => ({ kind: "engine", mount: "bed", mass, size: [m(length), m(breadth), m(height)], path: "propulsion" });
   const generator = (mass: number): ComponentRecord => ({ kind: "generator", mount: "bed", mass });
   const battery = (mass: number): ComponentRecord => ({ kind: "battery", mass, path: "electrical.batteries" });
   const safety = (mass: number): ComponentRecord => ({ kind: "safety", mass });
@@ -77,18 +95,19 @@ export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
     // is Suzuki Japan's (www1.suzuki.co.jp/marine/lineup/df140bg_115bg).
     // DF200, 147.1 kW, shaft X (DF250_DF225_DF200_ProductInformation.pdf): 275 kg.
     // DF300AP, 220.7 kW, shaft X (Suzuki-DF300AP-DF250AP.pdf): 274 kg dry.
-    outboard_37kw: outboard(114, [45, 597], 1436, 525),
-    outboard_85kw: outboard(190, [188, 640], 1624, 704),
-    outboard_147kw: outboard(275, [179.78, 719.73], 1833.43, 763),
-    outboard_221kw: outboard(274, [154, 778], 1889, 821),
+    outboard_37kw: outboard(114, [45, 597], 378, 1436, 525, 525),
+    outboard_85kw: outboard(190, [188, 640], 520, 1624, 704, 534),
+    outboard_147kw: outboard(275, [179.78, 719.73], 572, 1833.43, 763, 635),
+    outboard_221kw: outboard(274, [154, 778], 564, 1889, 821, 635),
 
-    // Inboard diesels, dry and with their gear: Yanmar's data sheets (yanmar.com/marine/product/engines/).
+    // Inboard diesels, dry and with their gear: Yanmar's data sheets (yanmar.com/marine/product/engines/), which give
+    // the length with the gear, the width and the height.
     // 3YM30AE, 21.3 kW, with KM2P-1: 137 kg. 4JH80, 58.8 kW, with KM4A2: 257.5 kg.
     // 4LV150, 110 kW, with KMH50A: 388 kg. 8LV320, 235 kW, with KMH50A: 487 kg.
-    inboard_21kw: inboard(137),
-    inboard_59kw: inboard(257.5),
-    inboard_110kw: inboard(388),
-    inboard_235kw: inboard(487),
+    inboard_21kw: inboard(137, [715, 485, 545]),
+    inboard_59kw: inboard(257.5, [909, 613, 675]),
+    inboard_110kw: inboard(388, [1151, 755, 772]),
+    inboard_235kw: inboard(487, [1340, 880, 766]),
 
     // Generator sets in their sound shields, by their output at 50 Hz.
     // Cummins Onan QD 4/5 kW (MDKBH), brochure of October 2021: 166 kg.

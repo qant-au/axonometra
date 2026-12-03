@@ -6,11 +6,12 @@
 // Coordinates as everywhere in the plan: metres, x to the right, z down the plan; room outlines run along the middle
 // of the walls, so neighbours share their edge. The street front is at the bottom of the plan (largest z).
 
-import type { Building, BuildingSettings, OpeningStyle, RoofSettings, Vec2 } from "../model.ts";
+import type { Building, BuildingSettings, Furniture, OpeningStyle, RoofSettings, Vec2 } from "../model.ts";
 import { buildPlan, type RawFloor, type RawOpening, type Warning } from "../import/builder.ts";
 import { pointOnRoomEdge } from "../geometry/walls.ts";
 import { PLATE_FISHING_6_5 } from "../hull/plate.ts";
 import { SHAFT } from "../hull/open.ts";
+import { MARINE } from "../vessel/components.ts";
 import { vesselBuilding } from "../vessel/plan.ts";
 import type { VesselSpec } from "../vessel/spec.ts";
 
@@ -496,8 +497,19 @@ export const EXAMPLE_PLANS: Record<string, ExamplePlan> = {
   "shed-workshop": SHED_WORKSHOP,
 };
 
-/** Plans drawn in a vessel (vessel/): the boat's recipe, its decks made from it. */
-export const EXAMPLE_VESSELS: Record<string, { title: string; note: string; spec: VesselSpec }> = {
+/** An item of the marine library (host/marine.ts) on one of a vessel's levels. */
+export interface ExampleItem {
+  on: "deck_bilge" | "deck_sole";
+  /** Its id in the library, and its box there (a tank's is its own: its capacity). */
+  item: string;
+  size: [number, number, number];
+  /** Its middle in the plan, and how far above its level it stands. */
+  at: Vec2;
+  lift?: number;
+}
+
+/** Plans drawn in a vessel (vessel/): the boat's recipe, its decks made from it, and what she carries on them. */
+export const EXAMPLE_VESSELS: Record<string, { title: string; note: string; spec: VesselSpec; items: ExampleItem[] }> = {
   "fishing-boat-6.5m": {
     title: "Plate Alloy Fishing Boat",
     note: "A 6.5 m open plate aluminium boat: a self-draining sole, and a motor well behind the transom's cut-out for twin outboards",
@@ -505,14 +517,16 @@ export const EXAMPLE_VESSELS: Record<string, { title: string; note: string; spec
       hull: { plate: PLATE_FISHING_6_5 },
       open: { plating: 0.005, sole: 0.15, transom: { height: SHAFT.xl, width: 1.4, well: 0.75 } },
       outboards: 2,
-      components: [
-        // twin 150 hp outboards on their mounts, the leg down past the bottom of the boat
-        { name: "Outboard 1", mass: 230, size: [0.8, 1.6, 0.6], mount: "outboard 1", offset: [-0.45, 0.1, 0] },
-        { name: "Outboard 2", mass: 230, size: [0.8, 1.6, 0.6], mount: "outboard 2", offset: [-0.45, 0.1, 0] },
-        { name: "Fuel Tank, 200 L", mass: 160, size: [1.2, 0.3, 0.8], at: [2.0, -0.05, 0] },
-        { name: "Battery", mass: 30, size: [0.35, 0.25, 0.2], at: [0.4, 0.38, 0.5] },
-      ],
     },
+    items: [
+      // twin outboards on the shaft her transom is cut for, hung on their mounts as their maker draws them
+      { on: "deck_sole", item: "outboard_147kw", size: [0.9, 0.572, 1.833], at: [-0.27, -0.33], lift: -0.945 },
+      { on: "deck_sole", item: "outboard_147kw", size: [0.9, 0.572, 1.833], at: [-0.27, 0.33], lift: -0.945 },
+      // 200 litres of petrol under the sole, bedded on her bottom
+      { on: "deck_bilge", item: "fuel_tank_petrol", size: [1.25, 0.8, 0.2], at: [2, 0], lift: 0.131 },
+      // her battery in the motor well
+      { on: "deck_sole", item: "battery_agm_105ah", size: [0.328, 0.171, 0.236], at: [0.4, 0.5] },
+    ],
   },
 };
 
@@ -533,7 +547,14 @@ function rawFloor(f: ExampleFloor): RawFloor {
 /** An example as a plan, with what the importer had to say about it (an example should give no warnings). */
 export function examplePlan(name: string): { building: Building; warnings: Warning[] } {
   const vessel = EXAMPLE_VESSELS[name];
-  if (vessel) return { building: vesselBuilding(vessel.spec), warnings: [] };
+  if (vessel) {
+    const building = vesselBuilding(vessel.spec);
+    vessel.items.forEach(({ on, item, size: [w, d, h], at: [x, z], lift }, i) => {
+      const furniture: Furniture = { id: `furniture_${i + 1}`, type: MARINE + item, x, z, rotation: 0, w, d, h, variant: null, ...(lift ? { mount_y: lift } : {}) };
+      building.floors.find((f) => f.id === on)!.furniture.push(furniture);
+    });
+    return { building, warnings: [] };
+  }
   const plan = EXAMPLE_PLANS[name];
   if (!plan) throw new Error(`no example plan "${name}"`);
   const { building, warnings } = buildPlan({ source: "Axonometra", floors: plan.floors.map(rawFloor) }, { lang: "en", square: false });

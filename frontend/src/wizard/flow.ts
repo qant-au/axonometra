@@ -4,11 +4,10 @@
 // the editor then refines: a boat lands on the water in the 3D view, a building or a caravan in the editor.
 
 import type { Building } from "../model.ts";
-import { vesselBuilding } from "../vessel/plan.ts";
 import { hullCount, outboardRoom } from "../vessel/shell.ts";
 import type { VesselSpec } from "../vessel/spec.ts";
 import { noDetails, type VesselDetails } from "./details.ts";
-import { proposeEquipment, withEquipment } from "./equipment.ts";
+import { equippedPlan, proposeEquipment } from "./equipment.ts";
 import { HULL_TYPES, hullType, type HullMeasures } from "./hulls.ts";
 import { CARAVAN_SIZES, caravanPlan, caravanProblems, HOUSE_DEFAULTS, housePlan, houseProblems, type CaravanBasics, type HouseBasics } from "./structures.ts";
 
@@ -70,12 +69,12 @@ export function vesselProblems(b: VesselBasics): (keyof VesselBasics)[] {
   return out;
 }
 
-/** The recipe of the boat: the hull type at her size, her engines on it. */
-export function vesselSpec(b: VesselBasics): VesselSpec {
+/** The plan of the boat: the hull type at her size, her decks, and her engines on them. */
+export function vesselPlan(b: VesselBasics): Building & { vessel: VesselSpec } {
   const type = hullType(b.hull);
   if (!type) throw new Error("no hull chosen");
   const fitted = type.recipe(b);
-  return withEquipment(fitted, proposeEquipment(engineDetails(b), fitted));
+  return equippedPlan(fitted, proposeEquipment(engineDetails(b), fitted));
 }
 
 /** The basics' problems for the kind chosen, by field. */
@@ -97,10 +96,9 @@ export interface FirstRunResult {
 /** What finishing writes. */
 export function finish(s: FirstRunState): FirstRunResult {
   if (s.kind === "vessel") {
-    const spec = vesselSpec(s.vessel);
-    const building = vesselBuilding(spec);
+    const building = vesselPlan(s.vessel);
     // the room on her sole takes her type's name for it (a catamaran's are named by their hulls)
-    if (hullCount(spec) === 1) building.floors.find((f) => f.id === "deck_sole")!.rooms[0].name = hullType(s.vessel.hull)!.room;
+    if (hullCount(building.vessel) === 1) building.floors.find((f) => f.id === "deck_sole")!.rooms[0].name = hullType(s.vessel.hull)!.room;
     return { building, open: "view" };
   }
   if (s.kind === "caravan") return { building: caravanPlan(s.caravan), open: "editor" };

@@ -184,6 +184,10 @@ await mountAxonometra(target, { store, packs: () => [MARINE_LIBRARY] });
 `packs` may return any packs in the pack format, and may be async, so a page can fetch them when the planner
 first asks. A tank's capacity is the volume of its box, so resizing the tank changes it.
 
+A new boat's engines are items of this library: the first-run wizard hangs her outboards on her transom's mounts
+and beds her inboards on her bottom. The example vessel carries its items too. A host that does not pass the
+library still opens such a plan, with each item drawn as a plain box of its size.
+
 ## Versions
 
 Pre-1.0. Releases step the patch number (0.8.1, 0.8.2 and so on) until 1.0.0; anything that changes how a

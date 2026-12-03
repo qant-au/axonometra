@@ -18,6 +18,14 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   stands the item on her bottom or hangs the outboard on its mount.
 - In 3D a marine item under the sole stands on plates cut to her bottom: two saddles across a tank, two
   bearers along an engine or a generator. They follow the item as it is moved, turned, resized or lifted.
+- A new boat's engines are items of the marine library on her plan, in place of boxes in her recipe: the
+  first-run wizard hangs her outboards on her transom's mounts, as their maker draws them, and beds her
+  inboards on her bottom a quarter of her length from her stern, each where the placement check has nothing
+  to say. It asks no power, so it takes the smallest engine of the kind, and of the outboards the smallest on
+  the shaft her transom is cut for.
+- The example vessel `fishing-boat-6.5m` carries items of the marine library: twin 147 kW outboards, 200
+  litres of petrol in a tank under her sole, and a battery. A recipe's own `components` are still read.
+  A host without the library draws each item as a plain box of its size.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

@@ -58,8 +58,6 @@ function plateRecipe(m: HullMeasures): VesselSpec {
   const wider = m.beam / p.beam;
   const plate = { ...p, length: r3(m.length), beam: r3(m.beam), transom: r3(p.transom * wider), chineBeam: r3(p.chineBeam * wider), draft: r3(m.draft), ...(p.ledge ? { ledge: r3(p.ledge * wider) } : {}) };
   const t = spec.open.transom;
-  // her own engines come from the basics
-  delete spec.components;
   return {
     ...spec,
     hull: { plate },

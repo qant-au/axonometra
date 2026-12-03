@@ -135,6 +135,9 @@ try {
 
   // the example boat, kept for the mass checks below (the wizard runs replace the page's plan)
   const boat = await page.evaluate(async () => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building);
+  // she carries items of the marine library: a tank in her bilge, and on her sole's level her outboards and her battery
+  const carried = boat.floors.map((f) => f.furniture.map((i) => i.type.split(":").pop()).join(",")).join(" / ");
+  if (carried !== "fuel_tank_petrol / outboard_147kw,outboard_147kw,battery_agm_105ah") failures.push(`the example boat carries ${carried}`);
   // the first-run wizard (frontend/src/wizard/): an empty plan opens it by itself, on its start page; each kind has one
   // page of basics after it. A boat lands on the water with her decks and engines; a building and a caravan land in
   // the editor with their outline
@@ -177,7 +180,8 @@ try {
           if (building.floors.length) break;
           await settle();
         }
-        return { seen, hulls, open: !!root(), vessel: building.vessel ?? null, floors: building.floors.map((f) => f.name), rooms: building.floors.flatMap((f) => f.rooms.map((r) => r.name)) };
+        const items = building.floors.flatMap((f) => f.furniture.map((i) => i.type.split(":").pop())).join(",");
+        return { seen, hulls, open: !!root(), vessel: building.vessel ?? null, items, floors: building.floors.map((f) => f.name), rooms: building.floors.flatMap((f) => f.rooms.map((r) => r.name)) };
       },
       kind,
       fields,
@@ -188,7 +192,7 @@ try {
     if (boatRun.seen.join(",") !== "kind,basics") failures.push(`the wizard's pages for a boat were ${boatRun.seen}`);
     if (boatRun.open) failures.push("the wizard stays open after finishing");
     if (boatRun.hulls.length !== 7 || boatRun.hulls.some((h) => h.endsWith("(off)"))) failures.push(`the hull types on offer were ${boatRun.hulls.join(", ")}`);
-    if (boatRun.vessel?.hull?.plate?.length !== 6.5 || boatRun.vessel?.outboards !== 2 || boatRun.vessel?.components?.length !== 2) failures.push(`the wizard's boat came out as ${JSON.stringify(boatRun.vessel)}`);
+    if (boatRun.vessel?.hull?.plate?.length !== 6.5 || boatRun.vessel?.outboards !== 2 || boatRun.items !== "outboard_147kw,outboard_147kw") failures.push(`the wizard's boat came out as ${JSON.stringify(boatRun.vessel)} with ${boatRun.items}`);
     try {
       await page.waitForFunction(() => window.axonometra.element.shadowRoot.querySelectorAll(".fp3d-room-chip").length === 2, { timeout: 15000 });
     } catch {
@@ -198,10 +202,10 @@ try {
     await page.screenshot({ path: join(shots, "standalone-smoke-wizard-boat.png") });
   }
   const typed = await wizard("vessel", { length: 7.2, engine: "inboard", engines: 1 });
-  if (typed && (typed.vessel?.hull?.plate?.length !== 7.2 || typed.vessel?.outboards !== 0 || typed.vessel?.components?.length !== 1)) failures.push(`a boat typed in at 7.2 m with one inboard came out as ${JSON.stringify(typed?.vessel)}`);
+  if (typed && (typed.vessel?.hull?.plate?.length !== 7.2 || typed.vessel?.outboards !== 0 || typed.items !== "inboard_21kw")) failures.push(`a boat typed in at 7.2 m with one inboard came out as ${JSON.stringify(typed?.vessel)} with ${typed?.items}`);
   // every hull type builds: a catamaran asks the beam of a hull and has a sole in each under her bridge deck, a RIB sits inside her tube
   const cat = await wizard("vessel", { hull: "catamaran", hullBeam: 1.4 });
-  if (cat && (cat.vessel?.hull?.parametric?.hullBeam !== 1.4 || cat.floors.join(",") !== "Bilge,Sole,Bridge Deck" || cat.rooms.join(",") !== "Port Hull,Starboard Hull,Bridge Deck" || cat.vessel?.components?.length !== 2)) failures.push(`the wizard's catamaran came out as ${JSON.stringify(cat)}`);
+  if (cat && (cat.vessel?.hull?.parametric?.hullBeam !== 1.4 || cat.floors.join(",") !== "Bilge,Sole,Bridge Deck" || cat.rooms.join(",") !== "Port Hull,Starboard Hull,Bridge Deck" || cat.items !== "inboard_21kw,inboard_21kw")) failures.push(`the wizard's catamaran came out as ${JSON.stringify(cat)}`);
   const rib = await wizard("vessel", { hull: "rib", length: 5.8 });
   if (rib && (rib.vessel?.hull?.shipd?.[0] !== 5.8 || !rib.vessel?.tube || rib.vessel?.outboards !== 1 || rib.rooms.join(",") !== "Cockpit")) failures.push(`the wizard's RIB came out as ${JSON.stringify({ ...rib, vessel: { ...rib.vessel, hull: "…" } })}`);
   if (rib) {
@@ -352,8 +356,9 @@ try {
   await page.screenshot({ path: join(shots, "standalone-smoke-bilge.png") });
 
   // the marine library (frontend/src/host/marine.ts): the page hands the planner its pack and the editor lists its
-  // items. A tank from it placed on the bilge level stands through her bottom until the placement check's fix beds it
-  // (frontend/src/vessel/check.ts); moved out through her side, it is named again and nothing is offered.
+  // items. The check (frontend/src/vessel/check.ts) has nothing to say about the tank she comes with. A second tank
+  // placed on the bilge level forward of it stands through her bottom until the check's fix beds it; moved out through
+  // her side, it is named again and nothing is offered.
   const TANK = "pack:axonometra.marine:fuel_tank_diesel";
   const marine = await page.evaluate(async (TANK) => {
     const settle = (ms = 500) => new Promise((ok) => setTimeout(ok, ms));
@@ -370,7 +375,7 @@ try {
     out.before = rows();
     lib.dispatchEvent(new CustomEvent("library-add", { detail: { type: TANK } }));
     await settle();
-    ed.updateFurniture({ x: 2, z: 0 });
+    ed.updateFurniture({ x: 3.4, z: 0 });
     await settle(1500);
     out.unbedded = [rows(), fixes().length];
     out.capacity = [...ed.shadowRoot.querySelectorAll("p.fp3d-sub")].some((p) => p.textContent.trim() === "Capacity 100 L");
@@ -386,14 +391,14 @@ try {
   await page.screenshot({ path: join(shots, "standalone-smoke-marine.png") });
   if (JSON.stringify(marine.packs) !== '[["axonometra.marine",true]]') failures.push(`the planner's packs are ${JSON.stringify(marine.packs)}`);
   if (marine.listed < 40 || marine.label !== "Fuel Tank") failures.push(`the library lists ${marine.listed} marine items, the diesel tank as ${JSON.stringify(marine.label)}`);
-  if (marine.before.length) failures.push(`the placement check names ${JSON.stringify(marine.before)} on a plan with no marine item`);
+  if (marine.before.length) failures.push(`the placement check names ${JSON.stringify(marine.before)} on the example boat as she comes`);
   if (JSON.stringify(marine.unbedded) !== '[["Fuel Tank stands through the hull"],1]') failures.push(`a tank on the bilge level is reported as ${JSON.stringify(marine.unbedded)}`);
   if (!marine.capacity) failures.push("the tank's form does not show its capacity");
   if (marine.bedded.length || !(marine.lift > 0.05 && marine.lift < 0.15)) failures.push(`the fix left ${JSON.stringify(marine.bedded)} with the tank ${marine.lift} m off its level`);
   if (JSON.stringify(marine.outside) !== '[["Fuel Tank stands through the hull"],0]') failures.push(`a tank through her side is reported as ${JSON.stringify(marine.outside)}`);
   await new Promise((ok) => setTimeout(ok, 2500));
   const tank = await page.evaluate(async (TANK) => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.floors.find((f) => f.id === "deck_bilge").furniture.map((f) => [f.type === TANK, f.z, f.mount_y > 0]), TANK);
-  if (JSON.stringify(tank) !== "[[true,3,true]]") failures.push(`the tank was saved as ${JSON.stringify(tank)}`);
+  if (JSON.stringify(tank) !== "[[false,0,true],[true,3,true]]") failures.push(`the tank was saved as ${JSON.stringify(tank)}`);
   // back inside her, the 3D view draws it in her bilge on its two saddles (frontend/src/vessel/bearers.ts)
   await page.evaluate(async () => {
     window.axonometra.element.shadowRoot.querySelector("axonometra-editor").updateFurniture({ z: 0 });
