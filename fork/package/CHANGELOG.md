@@ -26,6 +26,11 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 - The example vessel `fishing-boat-6.5m` carries items of the marine library: twin 147 kW outboards, 200
   litres of petrol in a tank under her sole, and a battery. A recipe's own `components` are still read.
   A host without the library draws each item as a plain box of its size.
+- A vessel's recipe takes `gear`, what is fixed to her hull, and the 3D view draws it with her: propellers
+  on their shafts with a strut, pod drives, sterndrive legs, rudders, thruster tunnels, stabiliser fins,
+  through-hull fittings with their seacocks, transducers, a sonar that lowers through the bottom, sea
+  chests, and windows and portholes in her sides. Each is a plain drawing at the sizes the recipe gives; a
+  catamaran's parts say which hull they are on.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

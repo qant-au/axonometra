@@ -3,6 +3,7 @@
 // never stored. This file is types only, so the 3D bundle can ask a plan whether it is a vessel without taking the
 // hull code in; that comes with the vessel bundle (entry.ts, loaded by load-vessel.ts).
 
+import type { GearSpec } from "../hull/gear.ts";
 import type { OpenHullSpec } from "../hull/open.ts";
 import type { ParametricHullSpec } from "../hull/parametric.ts";
 import type { BulbSpec, FoilSpec } from "../hull/parts.ts";
@@ -29,7 +30,12 @@ export interface VesselSpec {
   bulbs?: BulbSpec[];
   /** Outboard mounts across the transom (or its setback): "outboard", or "outboard 1", "outboard 2" … */
   outboards?: number;
-  /** What the boat carries that is part of her: motors, tanks, batteries. Things on the decks are the plan's own items. */
+  /** What is fixed to her under the water: propellers on their shafts, pods, legs, rudders, thruster tunnels (hull/gear.ts). */
+  gear?: GearSpec;
+  /**
+   * What the boat carries as boxes in her recipe: motors, tanks, batteries. A plan made before the marine library has
+   * them here and is still read; since then what she carries is items on her plan's levels (components.ts).
+   */
   components?: VesselComponent[];
 }
 

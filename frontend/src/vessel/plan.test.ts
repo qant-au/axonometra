@@ -65,6 +65,21 @@ test("vessel: a catamaran has a sole in each hull and her bridge deck across the
   assert.throws(() => vesselMounts({ ...cat, outboards: 3 }), /do not fit/, "a whole transom takes one");
 });
 
+test("vessel: the gear in her recipe is drawn with her hull, each part on the hull it belongs to", () => {
+  assert.ok(!vesselMeshes(spec).some((m) => m.name === "propeller"), "a recipe with none draws none");
+  const propeller = { diameter: 0.4, blades: 3 };
+  const shaft = { hub: [1.2, -0.9, 0] as [number, number, number], angle: 8, length: 2, diameter: 0.035, propeller };
+  const geared: VesselSpec = { ...cat, gear: { shafts: [shaft, { ...shaft, hull: 1 }], rudders: [{ root: [0.9, -0.5, 0], rootChord: 0.35, tipChord: 0.25, span: 0.5, hull: 1 }] } };
+  const meshes = vesselMeshes(geared);
+  const middle = (m: { positions: number[] }) => Math.round(((Math.min(...zs(m)) + Math.max(...zs(m))) / 2) * 100) / 100;
+  assert.deepEqual(meshes.filter((m) => m.name === "shaft").map(middle), [-2.6, 2.6], "a shaft under each hull");
+  assert.deepEqual(meshes.filter((m) => m.name === "rudder").map(middle), [2.6], "the rudder under the one it is on");
+  assert.equal(meshes.filter((m) => m.name === "propeller").length, 8, "each propeller its boss and three blades");
+  const colour = (name: string) => meshes.find((m) => m.name === name)!.color;
+  assert.ok(colour("propeller") !== colour("shaft") && colour("rudder") === colour("inside"), "bronze, steel and plate");
+  assert.equal(vesselMeshes(cat).length, meshes.length - 2 * 6 - 1, "and nothing else of her changes");
+});
+
 test("vessel: the sole is a floor at its height, its rooms the cockpit and the motor well, with no walls", () => {
   const [, floor, ...rest] = vesselFloors(spec);
   assert.equal(rest.length, 0);
