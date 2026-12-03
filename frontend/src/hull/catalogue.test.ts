@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { CATALOGUE } from "./catalogue.ts";
 import { SHIPD_EXAMPLES } from "./examples.ts";
 import { gearParts, type GearSpec } from "./gear.ts";
-import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, LAUNCH_PODS, TRAWLER_GEAR } from "./gear-examples.ts";
+import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, CRUISER_VEES, LAUNCH_JETS, LAUNCH_PODS, SLOOP_SAILDRIVE, TRAWLER_GEAR } from "./gear-examples.ts";
 import { hydrostatics } from "./hydrostatics.ts";
 import { meshVolume, bodyMesh } from "./mesh.ts";
 import { drains } from "./open.ts";
@@ -40,19 +40,23 @@ test("catalogue: every open boat floats as fitted and drains herself at rest", (
 });
 
 test("catalogue: a hull with gear draws every part of its recipe on her skin", () => {
-  const geared: [string, GearSpec][] = [
+  // the sailing yacht has her keel, its bulb and her rudder besides
+  const geared: [string, GearSpec, others?: number][] = [
     ["planing-cruiser-12m-shafts", CRUISER_SHAFTS],
+    ["planing-cruiser-12m-v-drives", CRUISER_VEES],
     ["planing-cruiser-12m-sterndrives", CRUISER_STERNDRIVES],
     ["police-launch-11m-pods", LAUNCH_PODS],
+    ["police-launch-11m-jets", LAUNCH_JETS],
+    ["sailing-yacht-10m-saildrive", SLOOP_SAILDRIVE, 3],
     ["trawler-14m-gear", TRAWLER_GEAR],
   ];
-  for (const [name, gear] of geared) {
+  for (const [name, gear, others = 0] of geared) {
     const c = CATALOGUE.find((e) => e.name === name)!.build();
     const drawn = gearParts(c.hull.bodies[0], gear);
     // a part she has no skin for where it is put draws nothing: none of these is such a part
     for (const [group, parts] of Object.entries(gear) as [string, unknown[]][]) {
       parts.forEach((_, index) => assert.ok(drawn.some((d) => d.group === group && d.index === index), `${name}: ${group} ${index}`));
     }
-    assert.equal(c.parts!.length, drawn.length, name);
+    assert.equal(c.parts!.length, drawn.length + others, name);
   }
 });

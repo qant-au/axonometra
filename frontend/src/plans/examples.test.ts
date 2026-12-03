@@ -164,5 +164,5 @@ test("the example cruiser has her machinery under her cabin sole, and draws to t
   assert.deepEqual([spec.gear!.shafts!.length, spec.gear!.rudders!.length, spec.gear!.keels!.length], [2, 2, 1]);
   const draft = vesselDraft(spec);
   assert.equal(draft.deepest, "keel");
-  assert.ok(Math.abs(draft.up - 1.112) < 0.001, `she draws ${draft.up}`);
+  assert.ok(Math.abs(draft.up - 1.147) < 0.001, `she draws ${draft.up}`);
 });

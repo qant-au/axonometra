@@ -7,7 +7,7 @@
 // sit below the centre of buoyancy.
 
 import type { Vec2 } from "../model.ts";
-import { outlineAt, sampleXs, sectionAt } from "./sections.ts";
+import { bodyRange, bottomAt, outlineAt, sampleXs, sectionAt } from "./sections.ts";
 import type { Hull, HullBody, SectionPoint } from "./types.ts";
 
 /** Sea water (t/m³). */
@@ -34,6 +34,17 @@ export interface Hydrostatics {
   /** Length and greatest breadth of the waterplane (m). */
   lwl: number;
   bwl: number;
+}
+
+/**
+ * A hull's immersed lateral plane (m²): the area of her profile under the waterline she is drawn to, and with it the
+ * foils that hang under her (her keels), each by its mean chord and its span.
+ */
+export function lateralPlane(body: HullBody, foils: readonly { rootChord: number; tipChord: number; span: number }[] = [], steps = 200): number {
+  const [aft, fore] = bodyRange(body);
+  let profile = 0;
+  for (let i = 0; i < steps; i++) profile += Math.max(0, -(bottomAt(body, aft + ((fore - aft) * (i + 0.5)) / steps) ?? 0));
+  return (profile * (fore - aft)) / steps + foils.reduce((sum, f) => sum + ((f.rootChord + f.tipChord) / 2) * f.span, 0);
 }
 
 /**

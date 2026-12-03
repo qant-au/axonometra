@@ -1,13 +1,16 @@
 // Axonometra: whether a vessel's gear is where it can be. Each part of her recipe's gear is measured where it is drawn,
 // against her hull and against the other parts: a propeller's tips against her bottom and her keel line, a fin
 // against her beam and her draft through the whole of its travel, a fitting against her waterline, a window against
-// her waterline and her deck edge, a thruster's tunnel against her waterline and its own bore, and every part against
-// every other for room. The distances a rule asks for are in RULES below, each beside where it is published; a rule
-// with no published figure asks only that the parts do not touch.
+// her waterline and her deck edge, a thruster's tunnel against her waterline and its own bore, a waterjet against her
+// waterline, her bottom's rise and what stands ahead of its intake, her propellers' hands against each other, her
+// rudders against her lateral plane, and every part against every other for room. The distances a rule asks for are
+// in RULES below, each beside where it is published; a rule with no published figure asks only that the parts do not
+// touch.
 
-import { gearParts, propellerDiscs, type Disc, type FinSpec, type GearPart, type GearSpec } from "../hull/gear.ts";
-import { bottomPoint, foilGeometry, sidePoint, type Vec3 } from "../hull/parts.ts";
-import { sheerAt } from "../hull/sections.ts";
+import { gearParts, jetDeadrise, propellerDiscs, type Disc, type FinSpec, type GearPart, type GearSpec, type KeelSpec } from "../hull/gear.ts";
+import { lateralPlane } from "../hull/hydrostatics.ts";
+import { bottomOn, bottomPoint, foilGeometry, sidePoint, type FoilSpec, type Vec3 } from "../hull/parts.ts";
+import { sectionAt, sheerAt } from "../hull/sections.ts";
 import type { HullBody } from "../hull/types.ts";
 import { vesselDraft } from "./draft.ts";
 import { vesselShells, type Shell } from "./shell.ts";
@@ -44,6 +47,29 @@ export const RULES = {
    */
   windowWater: 0.2,
   windowDeck: 0,
+  /**
+   * A waterjet (HamiltonJet, "HJ Series" brochure, 04.14, hull form guidelines): "Water level must be at least up to
+   * the waterjet mainshaft when the craft is at rest"; "deadrise angles of between 10° and 25° are generally
+   * recommended"; "Avoid appendages such as keels, rudders, planing strakes, etc for at least 2 metres in front of
+   * the waterjet intake". The rise is in degrees and the distance in metres.
+   */
+  jetRise: [10, 25],
+  jetAhead: 2,
+  /**
+   * Her rudders together, as the least share of her immersed lateral plane: 3 % on a power boat and 7 % on a hull
+   * with foils of her own (A.F. Molland, "Rudder Design Data for Small Craft", Ship Science Report 1/78, University
+   * of Southampton, 1978, Fig. 16: "LOW SPEED POWER CRAFT: A = 0.03 AL to 0.05 AL", "SEMI-DISPLACEMENT and PLANING
+   * CRAFT: A = 0.03 AL to 0.04 AL", "SAILING YACHTS and MOTOR SAILERS: A = 0.07 AL to 0.11 AL").
+   */
+  rudder: 0.03,
+  rudderSail: 0.07,
+  /**
+   * The deepest a rudder should be for its mean chord (D. Gerr, "Steering System Fundamentals", Professional
+   * BoatBuilder 98, 2006, p.77: 2.32 to 1 is "a good, deep, narrow rudder for a powerboat" and above about 2.4 is to
+   * be avoided; a sailing boat's is 2.2 to 3.5).
+   */
+  rudderShape: 2.4,
+  rudderShapeSail: 3.5,
 };
 
 /**
@@ -53,11 +79,17 @@ export const RULES = {
  * ("clash"); an intake is not under water or a discharge not above it ("dry", "wet"); a discharge is forward of an
  * intake or a sea chest ("forward"); a window is too near her waterline or her deck edge ("water", "deck"); a
  * thruster's tunnel is too near her waterline or too long for its bore ("shallow", "long"); a sonar is too near
- * another sounder's transducer ("near").
+ * another sounder's transducer ("near"); a waterjet's mainshaft is above her waterline ("high"), her bottom rises too
+ * little or too much across its intake ("rise"), or a part stands on her bottom ahead of its intake ("ahead"); two
+ * propellers abreast, one either side of her centre line, turn the same way ("hand"); a hull's rudders together are
+ * less than the least share of her lateral plane ("small"); a rudder is too deep for its chord ("narrow").
  */
-export type GearProblem = "nowhere" | "tips" | "keel" | "beam" | "draft" | "clash" | "dry" | "wet" | "forward" | "water" | "deck" | "shallow" | "long" | "near";
+export type GearProblem = "nowhere" | "tips" | "keel" | "beam" | "draft" | "clash" | "dry" | "wet" | "forward" | "water" | "deck" | "shallow" | "long" | "near" | "high" | "rise" | "ahead" | "hand" | "small" | "narrow";
 
-/** A part of her recipe's gear: the list it is in, and where in that list. */
+/**
+ * A part of her recipe's gear: the list it is in, and where in that list. A hull's rudders together are named by the
+ * first of them, and by −1 where her only rudder is a foil of her hull's own recipe.
+ */
 export interface GearRef {
   group: keyof GearSpec;
   index: number;
@@ -92,12 +124,14 @@ function tipCircle(d: Disc, points = 24): Vec3[] {
 export function tipGap(body: HullBody, d: Disc): number {
   let least = Infinity;
   for (const [x, y, z] of tipCircle(d)) {
-    const over = bottomPoint(body, x, z - body.center);
+    const section = sectionAt(body, x);
+    if (!section) continue;
+    const over = bottomOn(body, section, z - body.center);
     if (over && over.point[1] <= y) return over.point[1] - y;
     // her bottom is nearest somewhere within the disc's own breadth of the tip
     for (let k = -8; k <= 8; k++) {
       const off = z + (k * d.diameter) / 16;
-      const p = bottomPoint(body, x, off - body.center);
+      const p = bottomOn(body, section, off - body.center);
       if (p) least = Math.min(least, Math.hypot(p.point[1] - y, off - z));
     }
   }
@@ -113,6 +147,49 @@ export function finSweep(fin: FinSpec): Vec3[] {
 /** Her beam's half: the widest her skin is either side of her centre line (m). */
 export function halfBeam(shells: readonly Shell[]): number {
   return Math.max(...shells.flatMap(({ open, center }) => open.pieces.filter((p) => p.name === "skin").flatMap((p) => p.mesh.positions.filter((_, i) => i % 3 === 2).map((z) => Math.abs(z + center)))));
+}
+
+/** Her own rudder: the aftmost of her hull's own foils where she has more than one; a keel alone is no rudder. */
+export function ownRudder(spec: VesselSpec): FoilSpec | null {
+  const foils = spec.foils ?? [];
+  return foils.length > 1 ? foils.reduce((a, b) => (b.root[0] < a.root[0] ? b : a)) : null;
+}
+
+/**
+ * A hull's immersed lateral plane with her keels (m²): the keels of her gear on that hull and, on a boat of one hull,
+ * her hull's own foils but her rudder.
+ */
+export function planeOf(spec: VesselSpec, shells: readonly Shell[], hull: number, keels: readonly KeelSpec[] = spec.gear?.keels ?? []): number {
+  const rudder = ownRudder(spec);
+  const own = shells.length === 1 ? (spec.foils ?? []).filter((f) => f !== rudder) : [];
+  return lateralPlane(shells[hull].open.body, [...own, ...keels.filter((k) => (k.hull ?? 0) === hull)]);
+}
+
+/** A hull's rudders together against her lateral plane. */
+export interface RudderShare {
+  hull: number;
+  /** The first of her gear's rudders on that hull; −1 where her only rudder is her hull's own. */
+  index: number;
+  /** Their area together, her lateral plane, and the least their area should be (m²). */
+  area: number;
+  plane: number;
+  least: number;
+}
+
+/**
+ * Each hull's rudders against her lateral plane, for the hulls that have one: on each hull of a catamaran by itself,
+ * which is this planner's own reading, as the rule is given for boats of one hull.
+ */
+export function rudderShares(spec: VesselSpec, shells: readonly Shell[] = vesselShells(spec)): RudderShare[] {
+  const mean = (f: { rootChord: number; tipChord: number; span: number }) => ((f.rootChord + f.tipChord) / 2) * f.span;
+  const own = shells.length === 1 ? ownRudder(spec) : null;
+  const least = spec.foils?.length ? RULES.rudderSail : RULES.rudder;
+  return shells.flatMap((_, hull) => {
+    const mine = (spec.gear?.rudders ?? []).map((r, index) => ({ r, index })).filter(({ r }) => (r.hull ?? 0) === hull);
+    if (!mine.length && !own) return [];
+    const plane = planeOf(spec, shells, hull);
+    return [{ hull, index: mine[0]?.index ?? -1, area: mine.reduce((sum, { r }) => sum + mean(r), own ? mean(own) : 0), plane, least: least * plane }];
+  });
 }
 
 type Box = [min: Vec3, max: Vec3];
@@ -161,7 +238,7 @@ export function gearCheck(spec: VesselSpec): GearFinding[] {
 
   // a part she has no skin for draws nothing
   const nowhere = (group: keyof GearSpec, index: number) => !drawn.some((d) => d.part.group === group && d.part.index === index);
-  for (const group of ["pods", "thrusters", "fittings", "sonars", "seaChests"] as const)
+  for (const group of ["pods", "saildrives", "jets", "thrusters", "fittings", "sonars", "seaChests"] as const)
     (gear[group] ?? []).forEach((_, index) => {
       if (nowhere(group, index)) out.push({ group, index, problem: "nowhere" });
     });
@@ -173,9 +250,21 @@ export function gearCheck(spec: VesselSpec): GearFinding[] {
       if (gap < needs - EPS) out.push({ group: d.group, index: d.index, problem: "tips", measured: gap, needs });
     }
   });
+  // two propellers abreast, one either side of her centre line, turn opposite ways; two on one axis are handed by their unit
+  const turning = shells.flatMap(({ open, center }, hull) =>
+    propellerDiscs(open.body, gear, hull)
+      .map((d) => ({ d, z: d.hub[2] + center, part: gear[d.group]![d.index] }))
+      .filter(({ part }) => !("twin" in part && part.twin)),
+  );
+  turning.forEach((a, i) => {
+    const other = turning
+      .slice(0, i)
+      .find((b) => ((a.z < -EPS && b.z > EPS) || (a.z > EPS && b.z < -EPS)) && Math.abs(a.d.hub[0] - b.d.hub[0]) < Math.max(a.d.diameter, b.d.diameter) && (a.part.propeller.hand ?? "right") === (b.part.propeller.hand ?? "right"));
+    if (other) out.push({ group: a.d.group, index: a.d.index, problem: "hand", other: { group: other.d.group, index: other.d.index } });
+  });
   // a sterndrive's leg aft of her transom is below her bottom by its nature, as an outboard's is, and tilts up; a
-  // shaft's propeller, a pod and a leg under her bottom are not
-  for (const group of ["shafts", "pods", "legs"] as const)
+  // shaft's propeller, a pod, a saildrive and a leg under her bottom are not
+  for (const group of ["shafts", "pods", "legs", "saildrives"] as const)
     (gear[group] ?? []).forEach((part, index) => {
       // its propellers by the discs they sweep, however their blades stand; the rest of it as it is drawn
       const body = hullOf(part).open.body;
@@ -200,8 +289,35 @@ export function gearCheck(spec: VesselSpec): GearFinding[] {
     if (foot < keel - EPS) out.push({ group: "fins", index, problem: "draft", measured: -foot, needs: -keel });
   });
 
+  // her rudders together against her lateral plane, and each against the deepest its chord allows
+  for (const r of rudderShares(spec, shells)) if (r.area < r.least - EPS) out.push({ group: "rudders", index: r.index, problem: "small", measured: r.area, needs: r.least });
+  const deepestShape = spec.foils?.length ? RULES.rudderShapeSail : RULES.rudderShape;
+  (gear.rudders ?? []).forEach((r, index) => {
+    const shape = r.span / ((r.rootChord + r.tipChord) / 2);
+    if (shape > deepestShape + EPS) out.push({ group: "rudders", index, problem: "narrow", measured: shape, needs: deepestShape });
+  });
+
+  const boxed = [...drawn, ...swept].map((d) => ({ ...d, boxes: slabs(d.part, d.center) }));
+  // a waterjet as its maker asks: the water at rest up to its mainshaft, her bottom rising across its intake by what
+  // is recommended, and nothing of her gear on her bottom ahead of the intake, in the intake's own breadth
+  (gear.jets ?? []).forEach((j, index) => {
+    if (nowhere("jets", index)) return;
+    const { open, center } = hullOf(j);
+    if (j.at[1] > EPS) out.push({ group: "jets", index, problem: "high", measured: j.at[1], needs: 0 });
+    const rise = jetDeadrise(open.body, j);
+    const [flat, steep] = RULES.jetRise;
+    if (rise !== null && (rise < flat - EPS || rise > steep + EPS)) out.push({ group: "jets", index, problem: "rise", measured: rise, needs: rise < flat ? flat : steep });
+    const from = j.at[0] + j.intake;
+    const lane: Box = [[from, -Infinity, j.at[2] + center - j.width / 2], [from + RULES.jetAhead, 0, j.at[2] + center + j.width / 2]];
+    const ahead = boxed
+      .filter((b) => !["jets", "thrusters", "windows"].includes(b.part.group))
+      .flatMap((b) => b.boxes.filter((box) => overlap(box, lane)).map((box) => ({ part: b.part, by: Math.max(0, box[0][0] - from) })))
+      .reduce<{ part: GearPart; by: number } | null>((best, b) => (!best || b.by < best.by ? b : best), null);
+    if (ahead) out.push({ group: "jets", index, problem: "ahead", other: { group: ahead.part.group, index: ahead.part.index }, measured: ahead.by, needs: RULES.jetAhead });
+  });
+
   // every part against every other, each named once, the later against the earlier; a keel is her deadwood, which a shaft runs through
-  const boxes = [...drawn, ...swept].filter((d) => d.part.group !== "keels").map((d) => ({ ...d, boxes: slabs(d.part, d.center) }));
+  const boxes = boxed.filter((d) => d.part.group !== "keels");
   const same = (a: GearRef, b: GearRef) => a.group === b.group && a.index === b.index;
   const assemblies = boxes.filter((b, i) => boxes.findIndex((o) => same(o.part, b.part)) === i).map((b) => ({ group: b.part.group, index: b.part.index }));
   assemblies.forEach((a, i) => {

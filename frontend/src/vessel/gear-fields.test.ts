@@ -4,68 +4,101 @@ import type { GearSpec } from "../hull/gear.ts";
 import type { ModuleField } from "../modules.ts";
 import { vesselDefaults, vesselPlan } from "../wizard/flow.ts";
 import { gearFields } from "./gear-fields.ts";
-import { enginesOf, propellerReport } from "./gear-fit.ts";
+import { drivesOf, enginesOf, propellerReport } from "./gear-fit.ts";
+import type { VesselSpec } from "./spec.ts";
 
 type Select = Extract<ModuleField, { kind: "select" }>;
-/** A hull type's boat from the wizard, her fields in a language, and the gear a choice in them hands back. */
-function fields(hull: string, change: Partial<ReturnType<typeof vesselDefaults>> = {}, gear?: GearSpec, language = "en") {
+type Check = Extract<ModuleField, { kind: "check" }>;
+/** A hull type's boat from the wizard, her fields in a language, and the gear a choice in them hands back; with other gear, or another recipe, where one is given. */
+function fields(hull: string, change: Partial<ReturnType<typeof vesselDefaults>> = {}, gear?: GearSpec, language = "en", recipe: Partial<VesselSpec> = {}) {
   const plan = vesselPlan({ ...vesselDefaults(hull), ...change });
-  const spec = gear ? { ...plan.vessel, gear } : plan.vessel;
+  const spec = { ...plan.vessel, ...(gear ? { gear } : {}), ...recipe };
   const got: GearSpec[] = [];
   const rows = gearFields(plan, spec, language, (g) => got.push(g));
   const select = (label: string) => rows.find((f): f is Select => f.kind === "select" && f.label === label);
+  const selects = rows.filter((f): f is Select => f.kind === "select").map((f) => f.label);
   const texts = rows.filter((f) => f.kind === "text").map((f) => f.text);
-  return { plan, spec, rows, got, select, texts };
+  return { plan, spec, rows, got, select, selects, texts };
 }
+const kinds = (gear: GearSpec) => drivesOf(gear).map((d) => d.kind);
 
-test("gear fields: how she is driven and what she carries, each as the gear on her says", () => {
+test("gear fields: how each inboard drives her and what she carries, each as the gear on her says", () => {
   const { rows, select, texts } = fields("planing-cruiser");
-  assert.deepEqual(rows.map((f) => f.kind), ["heading", "select", "select", "select", "check", "button", "text", "text"]);
-  assert.deepEqual([select("Drive")!.value, select("Drive")!.options.map((o) => o.label)], ["shaft", ["Shaft", "Pod", "Sterndrive Or Saildrive"]]);
+  assert.deepEqual(rows.map((f) => f.kind), ["heading", "select", "select", "select", "select", "check", "button", "text", "text", "text"]);
+  const port = select("Drive: Port Engine")!;
+  assert.deepEqual([port.value, port.options.map((o) => o.label)], ["shaft", ["Shaft", "V-Drive", "Sterndrive", "Saildrive", "Pod", "Waterjet"]]);
+  assert.equal(select("Drive: Starboard Engine")!.value, "shaft");
   assert.deepEqual([select("Thrusters")!.value, select("Stabiliser Fins")!.value], ["none", "0"]);
   assert.equal(rows.find((f) => f.kind === "check")!.value, false);
-  // her draft as drawn against the one her owner stated, and each propeller against its engine's power
-  assert.equal(texts[0], "Draft as drawn: 0.98 m, to her keel. Stated: 0.75 m. She is drawn 0.23 m deeper.");
-  assert.equal(texts[1], "Propeller 1: 406 mm. Her 21 kW engine's is 406 mm. Propeller 2: 406 mm. Her 21 kW engine's is 406 mm.");
+  // her draft as drawn against the one her owner stated, each propeller with its hand against its engine's power, and her rudders against her lateral plane
+  assert.equal(texts[0], "Draft as drawn: 1.00 m, to her keel. Stated: 0.75 m. She is drawn 0.25 m deeper.");
+  assert.equal(texts[1], "Propeller 1: 406 mm, left-handed. Her 21 kW engine's is 406 mm. Propeller 2: 406 mm, right-handed. Her 21 kW engine's is 406 mm.");
+  assert.equal(texts[2], "Rudder area: 0.29 m², 3.5 % of her lateral plane of 8.38 m². The least is 0.25 m².");
+  // an engine is named by where it stands: one alone by nothing, three by their side, four by their side and their place on it
+  assert.deepEqual(fields("planing-cruiser", { engines: 1 }).selects.slice(0, 1), ["Drive"]);
+  assert.deepEqual(fields("planing-cruiser", { engines: 3 }).selects.slice(0, 3), ["Drive: Port Engine", "Drive: Centre Engine", "Drive: Starboard Engine"]);
+  assert.deepEqual(fields("planing-cruiser", { engines: 4 }).selects.slice(0, 4), ["Drive: Outer Port Engine", "Drive: Inner Port Engine", "Drive: Inner Starboard Engine", "Drive: Outer Starboard Engine"]);
+  assert.deepEqual(fields("planing-cruiser", { engines: 4 }, undefined, "de").selects.slice(0, 2), ["Antrieb: Äußerer Motor Backbord", "Antrieb: Innerer Motor Backbord"]);
 });
 
 test("gear fields: a choice proposes her gear again with what is then asked, and the button with what she has", () => {
   const { rows, got, select, plan, spec } = fields("planing-cruiser");
-  select("Drive")!.set("pod");
-  assert.ok(got[0].pods?.length === 2 && !got[0].shafts);
+  // one engine's drive is its own: a pod to port beside her starboard shaft, until the other is asked the same
+  select("Drive: Port Engine")!.set("pod");
+  assert.deepEqual(kinds(got[0]), ["shaft", "pod"]);
+  const mixed = fields("planing-cruiser", {}, got[0]);
+  assert.deepEqual([mixed.select("Drive: Port Engine")!.value, mixed.select("Drive: Starboard Engine")!.value], ["pod", "shaft"]);
+  mixed.select("Drive: Starboard Engine")!.set("pod");
+  assert.ok(mixed.got[0].pods?.length === 2 && !mixed.got[0].shafts);
   select("Thrusters")!.set("bow");
   assert.equal(got[1].thrusters?.length, 1);
   assert.equal(got[1].shafts?.length, 2, "what she had is kept: her shafts");
   select("Stabiliser Fins")!.set("4");
   assert.equal(got[2].fins?.length, 4);
-  (rows.find((f) => f.kind === "check") as Extract<ModuleField, { kind: "check" }>).set(true);
+  (rows.find((f) => f.kind === "check") as Check).set(true);
   assert.equal(got[3].sonars?.length, 1);
   (rows.find((f) => f.kind === "button") as Extract<ModuleField, { kind: "button" }>).onTap();
   assert.deepEqual(got[4], spec.gear, "proposed again, she has the gear the wizard gave her");
   // what was asked is read back from the gear, so the next choice keeps it; and taking one away takes it off her
   const next = gearFields(plan, { ...spec, gear: got[3] }, "en", (g) => got.push(g));
   assert.equal(next.find((f) => f.kind === "check")!.value, true);
-  assert.match(next.filter((f) => f.kind === "text")[0].text as string, /She is drawn 0\.23 m deeper\. With her sonar down: 0\.99 m\.$/);
+  // her keel is deeper than her sonar reaches lowered, so her draft line says nothing of it; a boat with no keel under her is told
+  assert.match(next.filter((f) => f.kind === "text")[0].text as string, /She is drawn 0\.25 m deeper\.$/);
+  const deep = fields("semi-displacement-cruiser", { engine: "inboard", engines: 1 });
+  (deep.rows.find((f) => f.kind === "check") as Check).set(true);
+  assert.equal(fields("semi-displacement-cruiser", { engine: "inboard", engines: 1 }, deep.got[0]).texts[0], "Draft as drawn: 1.20 m, to her hull. That is the draft stated. With her sonar down: 1.45 m.");
   (next.find((f) => f.kind === "select" && f.label === "Thrusters") as Select).set("both");
   assert.ok(got[5].sonars?.length === 1 && got[5].thrusters!.length >= 1);
-  (next.find((f) => f.kind === "check") as Extract<ModuleField, { kind: "check" }>).set(false);
+  (next.find((f) => f.kind === "check") as Check).set(false);
   assert.equal(got[6].sonars, undefined);
 });
 
-test("gear fields: a boat with no inboards is asked no drive, and a catamaran neither thrusters, fins nor a sonar", () => {
+test("gear fields: a boat with no inboards is asked no drive, a catamaran neither thrusters, fins nor a sonar, and a unit with two propellers has no hand", () => {
   const outboards = fields("fishing-boat-6.5m");
   assert.deepEqual(outboards.rows.map((f) => f.kind), ["heading", "select", "select", "check", "button", "text"]);
-  assert.equal(outboards.select("Drive"), undefined);
+  assert.deepEqual(outboards.selects, ["Thrusters", "Stabiliser Fins"]);
   assert.equal(outboards.texts[0], "Draft as drawn: 0.36 m, to her hull. That is the draft stated.");
   const cat = fields("catamaran");
-  assert.deepEqual(cat.rows.map((f) => f.kind), ["heading", "select", "button", "text", "text"]);
-  assert.equal(cat.select("Drive")!.value, "shaft");
-  // a sterndrive's propellers against the largest its leg takes
-  const stern = fields("fishing-boat-6.5m", { engine: "inboard", engines: 1 });
-  assert.equal(stern.select("Drive")!.value, "leg");
-  assert.equal(stern.texts[1], "Propeller 1: 406 mm. Her 21 kW engine's is 406 mm.");
+  assert.deepEqual(cat.rows.map((f) => f.kind), ["heading", "select", "select", "button", "text", "text", "text"]);
+  assert.deepEqual([cat.select("Drive: Port Engine")!.value, cat.select("Drive: Starboard Engine")!.value], ["shaft", "shaft"]);
+  assert.equal(cat.texts[2], "Rudder area in her port hull: 0.28 m², 3.5 % of her lateral plane of 7.87 m². The least is 0.24 m². Rudder area in her starboard hull: 0.28 m², 3.5 % of her lateral plane of 7.87 m². The least is 0.24 m².");
+  // the plate boat's one inboard is on a V-drive; asked a sterndrive, its leg's two propellers and no rudder line, as it steers her
+  const vee = fields("fishing-boat-6.5m", { engine: "inboard", engines: 1 });
+  assert.equal(vee.select("Drive")!.value, "vee");
+  vee.select("Drive")!.set("sterndrive");
+  const stern = fields("fishing-boat-6.5m", { engine: "inboard", engines: 1 }, vee.got[0]);
+  assert.equal(stern.select("Drive")!.value, "sterndrive");
+  assert.deepEqual(stern.texts.slice(1), ["Propeller 1: 406 mm, two turning opposite ways. Her 21 kW engine's is 406 mm."]);
   // a propeller no inboard of hers turns is said by its size alone
-  assert.deepEqual(propellerReport({ ...stern.spec, gear: { legs: [...stern.spec.gear!.legs!, { ...stern.spec.gear!.legs![0], propeller: { diameter: 0.3, blades: 3 } }] } }, enginesOf(stern.plan)).map((p) => [p.diameter, p.kw, p.asks]), [[0.406, 21, 0.406], [0.3, null, null]]);
+  const legs = stern.spec.gear!.legs!;
+  const spare = { ...stern.spec, gear: { legs: [...legs, { ...legs[0], engine: undefined, propeller: { diameter: 0.3, blades: 3 } }] } };
+  assert.deepEqual(propellerReport(spare, enginesOf(stern.plan)).map((p) => [p.diameter, p.hand, p.kw, p.asks]), [[0.406, "both", 21, 0.406], [0.3, "both", null, null]]);
+  assert.match(fields("fishing-boat-6.5m", { engine: "inboard", engines: 1 }, spare.gear).texts[1], /Propeller 2: 300 mm, two turning opposite ways\.$/);
+  // a sloop's own rudder is measured as a sailing hull's is
+  const sloop = fields("fin-keel-sloop", { engine: "inboard", engines: 1 });
+  assert.equal(sloop.select("Drive")!.value, "saildrive");
+  assert.equal(sloop.texts[2], "Rudder area: 0.42 m², 9.9 % of her lateral plane of 4.28 m². The least is 0.30 m².");
+  assert.equal(fields("fin-keel-sloop", { engine: "inboard", engines: 1 }, undefined, "de").texts[2], "Ruderfläche: 0.42 m², 9.9 % ihres Lateralplans von 4.28 m². Mindestens nötig sind 0.30 m².");
 });
 
 test("gear fields: what the gear check finds, each in a sentence of its own, in English or German", () => {
@@ -77,17 +110,57 @@ test("gear fields: what the gear check finds, each in a sentence of its own, in 
     ],
     windows: [{ x: 6, y: 0.25, side: 1, width: 0.3, height: 0.3, round: true }],
   };
-  const { rows, texts } = fields("planing-cruiser", {}, gear);
+  const { rows, texts, select } = fields("planing-cruiser", {}, gear);
   assert.equal(rows.filter((f) => f.kind === "heading").map((f) => f.text)[1], "Gear Check");
+  // her one shaft names no engine: it is taken to be the first's, and the other has no drive, which comes before what the check finds
+  const port = select("Drive: Starboard Engine")!;
+  assert.deepEqual([select("Drive: Port Engine")!.value, port.value, port.options.at(-1)], ["shaft", "none", { id: "none", label: "None" }]);
   const found = texts.slice(2);
-  assert.match(found[0], /^Shaft 1: its propeller's tips are \d+ mm from her bottom, and need 50 mm$|^Shaft 1: its propeller cuts into her bottom$/);
+  assert.equal(found[0], "Starboard Engine has no drive. Where proposing her gear again gives it none, her hull has no place there for any kind of drive");
+  assert.match(found[1], /^Shaft 1: its propeller's tips are \d+ mm from her bottom, and need 50 mm$|^Shaft 1: its propeller cuts into her bottom$/);
   assert.ok(found.includes("Discharge 2 is not above her waterline"), found.join(" | "));
   assert.ok(found.includes("Discharge 2 is forward of Intake 1"), found.join(" | "));
   assert.ok(found.includes("Window 1: its foot is 0.10 m above her waterline, and needs 0.20 m"), found.join(" | "));
   const de = fields("planing-cruiser", {}, gear, "de-AT");
   assert.deepEqual(de.rows.filter((f) => f.kind === "heading").map((f) => f.text), ["Ausrüstung am Rumpf", "Prüfung der Ausrüstung"]);
   assert.ok(de.texts.includes("Auslass 2 liegt vor Seewassereinlass 1") && de.texts.includes("Fenster 1: die Unterkante liegt 0.10 m über der Wasserlinie, nötig sind 0.20 m"), de.texts.join(" | "));
+  assert.ok(de.texts.includes("Motor Steuerbord hat keinen Antrieb. Bleibt es nach einem neuen Vorschlag dabei, bietet ihr Rumpf dort für keine Antriebsart Platz"), de.texts.join(" | "));
   // with this gear nothing reaches below her hull
   assert.equal(de.texts[0], "Tiefgang wie gezeichnet: 0.75 m, bis zum Rumpf. Das ist der angegebene Tiefgang.");
-  assert.equal(fields("planing-cruiser", {}, undefined, "de").texts[0], "Tiefgang wie gezeichnet: 0.98 m, bis zum Kiel. Angegeben: 0.75 m. Gezeichnet ist sie 0.23 m tiefer.");
+  assert.equal(fields("planing-cruiser", {}, undefined, "de").texts[0], "Tiefgang wie gezeichnet: 1.00 m, bis zum Kiel. Angegeben: 0.75 m. Gezeichnet ist sie 0.25 m tiefer.");
+  // one engine alone is named by nothing
+  assert.equal(fields("planing-cruiser", { engines: 1 }, { fittings: gear.fittings }).texts.find((t) => t.includes("no drive")), "Her engine has no drive. Where proposing her gear again gives it none, her hull has no place there for any kind of drive");
+});
+
+test("gear fields: hands, rudders and waterjets in the gear check's sentences", () => {
+  const propeller = { diameter: 0.4, blades: 3 };
+  const shaft = (z: number) => ({ hub: [1, -0.85, z] as [number, number, number], angle: 10, length: 1.5, diameter: 0.03, propeller });
+  const jet = { at: [0.1, 0.05, 0] as [number, number, number], coupling: 0.45, intake: 0.762, width: 0.386, aft: 0.609, height: 0.44, impeller: 0.215 };
+  const gear: GearSpec = {
+    shafts: [shaft(-0.6), shaft(0.6)],
+    rudders: [{ root: [0.6, -0.45, 0.6], rootChord: 0.1, tipChord: 0.1, span: 0.5 }],
+    jets: [jet],
+    fittings: [{ kind: "transducer", where: { x: 2, off: 0 }, diameter: 0.07 }],
+  };
+  const en = fields("planing-cruiser", {}, gear).texts;
+  const has = (texts: (string | undefined)[], pattern: RegExp) => assert.ok(texts.some((t) => pattern.test(t ?? "")), `${pattern}: ${texts.join(" | ")}`);
+  has(en, /^Shaft 2 and Shaft 1 turn the same way; side by side they should turn opposite ways$/);
+  has(en, /^Rudder 1: her rudders together are 0\.05 m², and the least for her lateral plane is 0\.\d\d m²$/);
+  has(en, /^Rudder 1 is 5\.0 times as deep as it is wide; more than 2\.4 is to be avoided$/);
+  has(en, /^Waterjet 1: its shaft is 0\.05 m above her waterline at rest; the water must reach it$/);
+  has(en, /^Waterjet 1: her bottom rises \d\.\d° across its intake; 10° to 25° is recommended$/);
+  has(en, /^Waterjet 1: Transducer 1 stands 1\.\d\d m ahead of its intake; her bottom should be clear for 2\.00 m$/);
+  const de = fields("planing-cruiser", {}, gear, "de").texts;
+  has(de, /^Welle 2 und Welle 1 drehen gleich herum; nebeneinander sollen sie gegenläufig drehen$/);
+  has(de, /^Ruder 1: ihre Ruder haben zusammen 0\.05 m², für ihren Lateralplan sind mindestens 0\.\d\d m² nötig$/);
+  has(de, /^Ruder 1 ist 5\.0-mal so tief wie breit; mehr als 2\.4 ist zu vermeiden$/);
+  has(de, /^Wasserstrahlantrieb 1: die Welle liegt in Ruhe 0\.05 m über der Wasserlinie; das Wasser muss sie erreichen$/);
+  has(de, /^Wasserstrahlantrieb 1: ihr Boden steigt über dem Einlass um \d\.\d°; empfohlen sind 10° bis 25°$/);
+  has(de, /^Wasserstrahlantrieb 1: Geber 1 steht 1\.\d\d m vor dem Einlass; ihr Boden soll 2\.00 m weit frei sein$/);
+  // a hull's own rudder is no part of her gear: it is named as hers
+  const keel = { root: [5.6, -0.5, 0] as [number, number, number], rootChord: 1.1, tipChord: 0.75, span: 1.2 };
+  const small = { root: [1.4, -0.35, 0] as [number, number, number], rootChord: 0.2, tipChord: 0.2, span: 0.4 };
+  const own = fields("fin-keel-sloop", { engine: "inboard", engines: 1 }, undefined, "en", { foils: [keel, small] }).texts;
+  has(own, /^Her own rudder: her rudders together are 0\.08 m², and the least for her lateral plane is 0\.\d\d m²$/);
+  has(fields("fin-keel-sloop", { engine: "inboard", engines: 1 }, undefined, "de", { foils: [keel, small] }).texts, /^Ihr eigenes Ruder: ihre Ruder haben zusammen 0\.08 m²/);
 });

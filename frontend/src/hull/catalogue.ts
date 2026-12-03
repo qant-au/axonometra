@@ -6,7 +6,7 @@ import { SHIPD_EXAMPLES } from "./examples.ts";
 import { SHIPD_DATASET } from "./shipd-dataset.ts";
 import { asymmetricBody, foilOutrigger, outriggerBodies, placeBody, steppedBody, strutBody } from "./forms.ts";
 import { gearParts, type GearSpec } from "./gear.ts";
-import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, LAUNCH_PODS, TRAWLER_GEAR } from "./gear-examples.ts";
+import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, CRUISER_VEES, LAUNCH_JETS, LAUNCH_PODS, SLOOP_SAILDRIVE, TRAWLER_GEAR } from "./gear-examples.ts";
 import { parametricHull } from "./parametric.ts";
 import { PLATE_FISHING_6_5, plateHull } from "./plate.ts";
 import type { Weight } from "./loads.ts";
@@ -90,6 +90,15 @@ const submarineRadius = (L: number, D: number, nose: number, tail: number) => (x
 
 const foils = (specs: FoilSpec[]) => specs.map((f) => foilGeometry(f));
 
+/** The 10 m sailing yacht's fin keel, its bulb and her spade rudder. */
+const yachtFoils = (): PartGeometry[] => [
+  ...foils([
+    { root: [5.6, -0.5, 0], rootChord: 1.1, tipChord: 0.75, span: 1.2, sweep: 12, thickness: 0.12 },
+    { root: [1.4, -0.35, 0], rootChord: 0.45, tipChord: 0.32, span: 1.1, sweep: 6, thickness: 0.12 },
+  ]),
+  bulbGeometry({ nose: [5.55, -1.7, 0], length: 1.8, diameter: 0.38 }),
+];
+
 /**
  * The 6.5 m plate aluminium fishing boat, open, with a self-draining sole 15 cm above her waterline and a transom for
  * twin extra-long-shaft outboards: cut down with a motor well, or whole with the motors on a bracket or a platform. She
@@ -154,25 +163,28 @@ export const CATALOGUE: CatalogueEntry[] = [
     name: "sailing-yacht-10m-keel",
     group: "Sail",
     note: "the sailing yacht's canoe body with a fin keel, its bulb and a spade rudder",
+    build: () => ({ hull: shipd("sailing-yacht-10m").hull, parts: yachtFoils() }),
+  },
+  {
+    name: "sailing-yacht-10m-saildrive",
+    group: "Sail",
+    note: "the sailing yacht with her keel and rudder, on a saildrive under her engine, its propeller ahead of her rudder",
     build: () => {
-      const { hull } = shipd("sailing-yacht-10m");
-      return {
-        hull,
-        parts: [
-          ...foils([
-            { root: [5.6, -0.5, 0], rootChord: 1.1, tipChord: 0.75, span: 1.2, sweep: 12, thickness: 0.12 },
-            { root: [1.4, -0.35, 0], rootChord: 0.45, tipChord: 0.32, span: 1.1, sweep: 6, thickness: 0.12 },
-          ]),
-          bulbGeometry({ nose: [5.55, -1.7, 0], length: 1.8, diameter: 0.38 }),
-        ],
-      };
+      const { hull, parts } = geared("sailing-yacht-10m", SLOOP_SAILDRIVE);
+      return { hull, parts: [...yachtFoils(), ...parts!] };
     },
   },
   {
     name: "planing-cruiser-12m-shafts",
     group: "Small craft",
-    note: "the planing cruiser on twin shafts: a rudder behind each propeller, a keel deeper than both, a bow thruster and her hull windows",
+    note: "the planing cruiser on twin shafts, her propellers turning outward: a rudder behind each, a keel deeper than both, a bow thruster and her hull windows",
     build: () => geared("planing-cruiser-12m", CRUISER_SHAFTS),
+  },
+  {
+    name: "planing-cruiser-12m-v-drives",
+    group: "Small craft",
+    note: "the planing cruiser with her engines aft and reversed, on twin V-drives: each gearbox ahead of its engine, its shaft back under it",
+    build: () => geared("planing-cruiser-12m", CRUISER_VEES),
   },
   {
     name: "planing-cruiser-12m-sterndrives",
@@ -185,6 +197,12 @@ export const CATALOGUE: CatalogueEntry[] = [
     group: "Small craft",
     note: "the launch on twin pods, their propellers ahead of them, behind a keel deeper than both",
     build: () => geared("police-launch-11m", LAUNCH_PODS),
+  },
+  {
+    name: "police-launch-11m-jets",
+    group: "Small craft",
+    note: "the launch on twin waterjets: an intake in her bottom at her transom, the nozzle and reverse bucket outside it, and neither rudder nor keel",
+    build: () => geared("police-launch-11m", LAUNCH_JETS),
   },
   {
     name: "trawler-14m-gear",

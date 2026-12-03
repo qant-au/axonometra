@@ -193,11 +193,12 @@ library still opens such a plan, with each item drawn as a plain box of its size
 ## A Boat's Gear
 
 A vessel plan's recipe takes `gear`: what is fixed to her hull, from propellers on their shafts to the
-windows in her sides. The first-run wizard proposes it for a new boat, the house settings propose it again
-when a choice there changes, and a check measures each part where it is drawn. Every size and clearance is a
-maker's or a published rule's, and each is listed beside its source in
-[A Boat's Gear](https://github.com/qant-au/axonometra/blob/main/docs/vessel-gear.md), with what is not
-checked. A proposal is a starting point for a drawing, not a design.
+windows in her sides. Each inboard has a drive of its own: a shaft, a V-drive, a sterndrive, a saildrive, a
+pod or a waterjet, with propellers that turn outward on a twin. The first-run wizard proposes her gear for a
+new boat, the house settings propose it again when a choice there changes, and a check measures each part
+where it is drawn. Every size and clearance is a maker's or a published rule's, and each is listed beside
+its source in [A Boat's Gear](https://github.com/qant-au/axonometra/blob/main/docs/vessel-gear.md), with
+what is not drawn and not checked. A proposal is a starting point for a drawing, not a design.
 
 ## Versions
 

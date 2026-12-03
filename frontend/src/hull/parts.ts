@@ -11,7 +11,7 @@
 
 import { revolutionBody } from "./revolution.ts";
 import { bottomAt, halfAt, sectionAt, sheerAt } from "./sections.ts";
-import type { HullBody } from "./types.ts";
+import type { HullBody, Section } from "./types.ts";
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -206,7 +206,12 @@ export interface SurfacePoint {
  */
 export function bottomPoint(body: HullBody, x: number, off: number): SurfacePoint | null {
   const s = sectionAt(body, x);
-  if (!s) return null;
+  return s && bottomOn(body, s, off);
+}
+
+/** The same on a section already taken at its x (sectionAt), for many points across one section. */
+export function bottomOn(body: HullBody, s: Section, off: number): SurfacePoint | null {
+  const x = s.x;
   const w = Math.abs(off);
   // the half-breadth on the side asked for (an asymmetric hull has its own each side)
   const p = s.points.map(([y, half, other]): [number, number] => [y, off >= 0 ? (other ?? half) : half]);

@@ -27,33 +27,43 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   litres of petrol in a tank under her sole, and a battery. A recipe's own `components` are still read.
   A host without the library draws each item as a plain box of its size.
 - A vessel's recipe takes `gear`, what is fixed to her hull, and the 3D view draws it with her: propellers
-  on their shafts with a strut, pod drives, sterndrive legs, rudders, thruster tunnels, stabiliser fins,
-  through-hull fittings with their seacocks, transducers, a sonar that lowers through the bottom, sea
-  chests, and windows and portholes in her sides. Each is a plain drawing at the sizes the recipe gives; a
-  catamaran's parts say which hull they are on.
-- A new boat carries the gear such a boat would. The first-run wizard gives each inboard a propeller on its
-  shaft with a rudder behind it where her hull has a line for one, and a sterndrive or a leg where it has
-  not; a keel deeper than her propellers, so that it takes the ground first; a depth transducer; an intake
-  beside each engine, or a sea chest from 12 m; a bilge discharge above her waterline; and portholes in a
-  cabin boat's sides. A catamaran has a propeller, a rudder and a keel under each hull. Each size is a
-  maker's or a published rule's, named beside its figure in the source.
-- On a vessel plan the house settings have her gear: how her inboards drive her (shaft, pod, or sterndrive or
-  saildrive), thrusters, stabiliser fins and a lowering sonar, each choice proposing her gear again. Under
-  them: her draft as she is drawn, to the part that reaches it, against the draft stated and with her sonar
-  down; each propeller against the size its engine's power asks; and what the gear check finds. The check
-  names propeller tips too near her bottom, a drive below her keel line, a fin past her beam or her keel
-  line as it turns, parts in each other's space, an intake that is not under the water, a discharge that
-  is not above it or is forward of an intake, a window too near the water or over her deck edge, a
-  thruster's tunnel too shallow or too long, and a sonar too near another sounder.
+  on their shafts with a strut, V-drives, saildrives, pod drives, sterndrive legs, waterjets with their
+  nozzle and reversing bucket, rudders, thruster tunnels, stabiliser fins, through-hull fittings with their
+  seacocks, transducers, a sonar that lowers through the bottom, sea chests, and windows and portholes in
+  her sides. Each is a plain drawing at the sizes the recipe gives; a catamaran's parts say which hull they
+  are on. A drive names the engine it belongs to, and a propeller has a hand: its blades are set the other
+  way when it is left-handed.
+- A new boat carries the gear such a boat would. The first-run wizard gives each inboard a drive of the
+  first kind her hull has a place for: a propeller on a shaft, a V-drive with the engine reversed, a
+  sterndrive on her transom, a saildrive; a sailing hull is tried for a saildrive first. An engine no drive
+  fits has none. Twin propellers turn outward, the port one left-handed. Behind each propeller that does not
+  steer her itself stands a rudder, all of them together a published share of her lateral plane and each
+  1.5 times as deep as it is wide. She has a keel deeper than her propellers, so that it takes the ground
+  first; a depth transducer; an intake beside each engine, or a sea chest from 12 m; a bilge discharge above
+  her waterline; and portholes in a cabin boat's sides. A catamaran has a propeller, a rudder and a keel
+  under each hull. Each size is a maker's or a published rule's, named beside its figure in the source.
+- On a vessel plan the house settings have her gear: a drive for each inboard, named by its side (shaft,
+  V-drive, sterndrive, saildrive, pod or waterjet), thrusters, stabiliser fins and a lowering sonar, each
+  choice proposing her gear again. Under them: her draft as she is drawn, to the part that reaches it,
+  against the draft stated and with her sonar down; each propeller with its hand, against the size its
+  engine's power asks; her rudders' area against her lateral plane and the least it should be; and what the
+  gear check finds. The check names an engine with no drive, propeller tips too near her bottom, a drive
+  below her keel line, two propellers abreast that turn the same way, rudders too small for her or too deep
+  for their chord, a waterjet whose mainshaft is above the water, whose intake has something ahead of it or
+  where her bottom is too flat or too steep, a fin past her beam or her keel line as it turns, parts in each
+  other's space, an intake that is not under the water, a discharge that is not above it or is forward of an
+  intake, a window too near the water or over her deck edge, a thruster's tunnel too shallow or too long,
+  and a sonar too near another sounder.
 - The marine library has gyro stabilisers in four sizes, each with its maker's box and weight. The
   placement list says when a boat's gyros, with no fins beside them, are together given lighter boats
   than she displaces at her drawn waterline.
 - A second example vessel, `planing-cruiser-12m`: a 12 m planing cruiser with twin 235 kW inboards on
   shafts, 720 litres of diesel and a battery bank under her cabin sole, and the gear the planner proposes
-  for her. The hull viewer shows four hulls with gear: the cruiser on shafts and on sterndrives, the
-  launch on pods, and the trawler with a thruster, fins, a sonar and a sea chest.
-- Every gear rule is listed beside the place its figure is published, with what is not checked, in
-  `docs/vessel-gear.md`.
+  for her. The hull viewer shows seven hulls with gear: the cruiser on shafts, on V-drives and on
+  sterndrives, the launch on pods and on waterjets, the sailing yacht on a saildrive, and the trawler with
+  a thruster, fins, a sonar and a sea chest.
+- Every gear rule is listed beside the place its figure is published, with what is not drawn and what is
+  not checked, in `docs/vessel-gear.md`.
 - On a vessel plan the 3D view turns under her hull, to just short of straight up from below, so that her
   gear can be seen where it is, and a pan from under her follows the pointer. A building's view stays above
   its ground.

@@ -27,9 +27,18 @@ export interface Shell {
   center: number;
 }
 
-/** The open boat on each of her hulls, port to starboard. */
+let madeFor = "";
+let made: Shell[] = [];
+
+/**
+ * The open boat on each of her hulls, port to starboard. They are made once for as long as her hull and her open boat
+ * stay as they are: the checks, the fitting of her gear and the settings each ask for them, many times over one
+ * recipe. Who is handed them does not change them.
+ */
 export function vesselShells(spec: VesselSpec): Shell[] {
-  return vesselBodies(spec).map((b) => ({ center: b.center, open: openHull({ ...b, center: 0 }, spec.open) }));
+  const key = JSON.stringify([spec.hull, spec.open]);
+  if (key !== madeFor) [madeFor, made] = [key, vesselBodies(spec).map((b) => ({ center: b.center, open: openHull({ ...b, center: 0 }, spec.open) }))];
+  return made;
 }
 
 /** A mesh moved across the boat, onto its hull's centre line. */

@@ -139,16 +139,6 @@ const mm = (v: number) => Math.round(v * 1000) / 1000;
 /** How near its mount an outboard's bracket has to be to hang on it (m). */
 const ON_MOUNT = 0.005;
 
-let shellsFor = "";
-let shellsMade: Shell[] = [];
-
-/** Her hulls, made once for as long as the recipe's hull stays as it is: the check runs after every edit of the plan. */
-function shellsOf(spec: VesselSpec): Shell[] {
-  const key = JSON.stringify([spec.hull, spec.open]);
-  if (key !== shellsFor) [shellsFor, shellsMade] = [key, vesselShells(spec)];
-  return shellsMade;
-}
-
 let displacesFor = "";
 let displaces = 0;
 
@@ -199,7 +189,7 @@ function withBearers(p: Placed): Box {
  * the height that beds the item on her bottom, or the mount an outboard hangs on.
  */
 export function vesselCheck(building: unknown, spec: VesselSpec): Finding[] {
-  const shells = shellsOf(spec);
+  const shells = vesselShells(spec);
   const placed: Placed[] = [];
   for (const floor of (building as { floors?: Floor[] } | null)?.floors ?? [])
     for (const item of floor.furniture) {
