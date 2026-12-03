@@ -183,6 +183,11 @@ test("gear: a hull's parts are those the recipe gives it, each naming the recipe
   ], "the second thruster and the first sea chest are put where she has no skin, and draw nothing");
   assert.deepEqual(named(1), ["shafts 1 shaft", "shafts 1 propeller", "shafts 1 strut", "windows 1 window"], "her other hull has its own");
   assert.deepEqual(gearParts(body, {}), []);
+  // a keel of her gear is a foil as her rudder is, drawn first: down from its root by its span
+  const keel = gearParts(body, { keels: [{ root: [3, -0.36, 0], rootChord: 2, tipChord: 2, span: 0.3, thickness: 0.04 }], rudders: GEAR.rudders });
+  assert.deepEqual(keel.map((p) => `${p.group} ${p.index} ${p.kind}`), ["keels 0 keel", "rudders 0 rudder"]);
+  near(range(points(keel[0].geometry), 1)[0], -0.66, 1e-9, "the keel's foot");
+  assert.deepEqual(range(points(keel[0].geometry), 0).map((v) => Math.round(v * 1e6) / 1e6), [1, 3], "its chord aft of its root");
   // every part lofts into a closed mesh with a volume of its own
   for (const p of gearParts(body, GEAR)) assert.ok(meshVolume(ringsMesh(p.geometry)) > 0, `${p.group} ${p.index} ${p.kind}`);
 });

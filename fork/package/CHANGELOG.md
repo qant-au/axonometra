@@ -31,6 +31,12 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   through-hull fittings with their seacocks, transducers, a sonar that lowers through the bottom, sea
   chests, and windows and portholes in her sides. Each is a plain drawing at the sizes the recipe gives; a
   catamaran's parts say which hull they are on.
+- A new boat carries the gear such a boat would. The first-run wizard gives each inboard a propeller on its
+  shaft with a rudder behind it where her hull has a line for one, and a sterndrive or a leg where it has
+  not; a keel deeper than her propellers, so that it takes the ground first; a depth transducer; an intake
+  beside each engine, or a sea chest from 12 m; a bilge discharge above her waterline; and portholes in a
+  cabin boat's sides. A catamaran has a propeller, a rudder and a keel under each hull. Each size is a
+  maker's or a published rule's, named beside its figure in the source.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

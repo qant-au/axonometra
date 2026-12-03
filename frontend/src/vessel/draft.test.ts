@@ -20,9 +20,9 @@ test("draft: her deepest point below her drawn waterline, and the part that reac
   const hung = vesselDraft({ ...spec, gear: { rudders: [rudder] } });
   near(hung.up, 0.78, 1e-9, "to the rudder's foot");
   assert.equal(hung.deepest, "rudder");
-  // every hull type the wizard makes draws to the draft it was given: a sloop's is her keel's bulb
+  // every hull type the wizard makes draws to the draft it was given, before her gear is on her: a sloop's is her keel's bulb
   for (const h of HULL_TYPES) {
-    const d = vesselDraft(vesselPlan(vesselDefaults(h.id)).vessel);
+    const d = vesselDraft({ ...vesselPlan(vesselDefaults(h.id)).vessel, gear: undefined });
     near(d.up, h.measures.draft, 1e-4, h.id);
     assert.equal(d.deepest, h.id === "fin-keel-sloop" ? "bulb" : "skin", h.id);
   }

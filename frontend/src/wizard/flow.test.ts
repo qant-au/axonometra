@@ -4,6 +4,7 @@ import { shipdFeasible } from "../hull/shipd.ts";
 import { EXAMPLE_VESSELS } from "../plans/examples.ts";
 import type { Building } from "../model.ts";
 import { vesselCheck } from "../vessel/check.ts";
+import { gearCheck } from "../vessel/gear-check.ts";
 import { MARINE, RECORDS } from "../vessel/components.ts";
 import { outboardRoom, vesselMounts } from "../vessel/shell.ts";
 import { vesselOf, type VesselSpec } from "../vessel/spec.ts";
@@ -213,7 +214,7 @@ test("first run: every hull type finishes into a plan of her: her sole, her engi
   near(four[2].at[0] - four[0].at[0], 2 * RECORDS.inboard_21kw.size![0], 1e-9, "the second row forward of the first");
 });
 
-test("first run: on every hull type, one to four engines of either kind stand where the placement check has nothing to say", () => {
+test("first run: on every hull type, one to four engines of either kind stand where the placement check has nothing to say, and so does her gear", () => {
   for (const h of HULL_TYPES)
     for (const engine of ["outboard", "inboard"] as const) {
       const most = engine === "outboard" ? Math.min(MAX_ENGINES, outboardsFit(of(h.id, { engine }))!) : MAX_ENGINES;
@@ -223,6 +224,7 @@ test("first run: on every hull type, one to four engines of either kind stand wh
         assert.equal(carried(b).length, engines, what);
         assert.equal(new Set(carried(b).map((c) => c.id)).size, engines, `${what}: every id its own`);
         assert.deepEqual(vesselCheck(b, b.vessel), [], what);
+        assert.deepEqual(gearCheck(b.vessel), [], `${what}: her gear`);
       }
     }
 });

@@ -5,12 +5,12 @@
 // every other for room. The distances a rule asks for are in RULES below, each beside where it is published; a rule
 // with no published figure asks only that the parts do not touch.
 
-import { gearParts, propellerDiscs, type Disc, type GearPart, type GearSpec } from "../hull/gear.ts";
+import { gearParts, propellerDiscs, type Disc, type FinSpec, type GearPart, type GearSpec } from "../hull/gear.ts";
 import { bottomPoint, foilGeometry, sidePoint, type Vec3 } from "../hull/parts.ts";
 import { sheerAt } from "../hull/sections.ts";
 import type { HullBody } from "../hull/types.ts";
 import { vesselDraft } from "./draft.ts";
-import { vesselShells } from "./shell.ts";
+import { vesselShells, type Shell } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
 /** The least distances the rules ask for; a zero asks only that the two do not touch. */
@@ -104,6 +104,17 @@ export function tipGap(body: HullBody, d: Disc): number {
   return least;
 }
 
+/** Every point of a fin through its travel: as it lies, turned all the way either way, and halfway. */
+export function finSweep(fin: FinSpec): Vec3[] {
+  const travel = Math.abs(fin.travel ?? 0);
+  return [-travel, -travel / 2, 0, travel / 2, travel].flatMap((turn) => foilGeometry({ ...fin, incidence: (fin.incidence ?? 0) + turn }).rings.flat());
+}
+
+/** Her beam's half: the widest her skin is either side of her centre line (m). */
+export function halfBeam(shells: readonly Shell[]): number {
+  return Math.max(...shells.flatMap(({ open, center }) => open.pieces.filter((p) => p.name === "skin").flatMap((p) => p.mesh.positions.filter((_, i) => i % 3 === 2).map((z) => Math.abs(z + center)))));
+}
+
 type Box = [min: Vec3, max: Vec3];
 
 /** The boxes a drawn piece takes up: one between each pair of its rings, a long piece of two rings in steps along it. */
@@ -138,10 +149,9 @@ export function gearCheck(spec: VesselSpec): GearFinding[] {
   if (!gear) return [];
   const out: GearFinding[] = [];
   const shells = vesselShells(spec);
-  // her keel line: the deepest of her hulls, her keels and their bulbs, without her gear
-  const keel = -vesselDraft({ ...spec, gear: undefined, stated: undefined }).up;
-  // her beam: the widest her skin is, either side
-  const beam = Math.max(...shells.flatMap(({ open, center }) => open.pieces.filter((p) => p.name === "skin").flatMap((p) => p.mesh.positions.filter((_, i) => i % 3 === 2).map((z) => Math.abs(z + center)))));
+  // her keel line: the deepest of her hulls, her keels and their bulbs, without the rest of her gear
+  const keel = -vesselDraft({ ...spec, gear: gear.keels ? { keels: gear.keels } : undefined, stated: undefined }).up;
+  const beam = halfBeam(shells);
   const hullOf = (part: { hull?: number }) => shells[part.hull ?? 0] ?? shells[0];
   const drawn = shells.flatMap(({ open, center }, hull) => gearParts(open.body, gear, hull).map((part) => ({ part, center, hull })));
   // a sonar takes the room of its whole travel
@@ -183,16 +193,15 @@ export function gearCheck(spec: VesselSpec): GearFinding[] {
 
   (gear.fins ?? []).forEach((fin, index) => {
     const { center } = hullOf(fin);
-    const travel = Math.abs(fin.travel ?? 0);
-    const points = [-travel, -travel / 2, 0, travel / 2, travel].flatMap((turn) => foilGeometry({ ...fin, incidence: (fin.incidence ?? 0) + turn }).rings.flat());
+    const points = finSweep(fin);
     const reach = Math.max(...points.map((p) => Math.abs(p[2] + center)));
     if (reach > beam + EPS) out.push({ group: "fins", index, problem: "beam", measured: reach, needs: beam });
     const foot = Math.min(...points.map((p) => p[1]));
     if (foot < keel - EPS) out.push({ group: "fins", index, problem: "draft", measured: -foot, needs: -keel });
   });
 
-  // every part against every other, each named once, the later against the earlier
-  const boxes = [...drawn, ...swept].map((d) => ({ ...d, boxes: slabs(d.part, d.center) }));
+  // every part against every other, each named once, the later against the earlier; a keel is her deadwood, which a shaft runs through
+  const boxes = [...drawn, ...swept].filter((d) => d.part.group !== "keels").map((d) => ({ ...d, boxes: slabs(d.part, d.center) }));
   const same = (a: GearRef, b: GearRef) => a.group === b.group && a.index === b.index;
   const assemblies = boxes.filter((b, i) => boxes.findIndex((o) => same(o.part, b.part)) === i).map((b) => ({ group: b.part.group, index: b.part.index }));
   assemblies.forEach((a, i) => {

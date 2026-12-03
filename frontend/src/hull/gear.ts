@@ -1,5 +1,6 @@
-// What is fixed to a hull, as geometry made from a recipe: propellers on their shafts, pods, sterndrive legs, rudders,
-// thruster tunnels, stabiliser fins, the fittings through her skin, a sonar, sea chests and the windows in her sides.
+// What is fixed to a hull, as geometry made from a recipe: keels, propellers on their shafts, pods, sterndrive legs,
+// rudders, thruster tunnels, stabiliser fins, the fittings through her skin, a sonar, sea chests and the windows in
+// her sides.
 // Each is a plain drawing of the kind of thing it is, at the size its recipe gives: only those sizes are measured from
 // it (a propeller's diameter, a shaft's line, a tunnel's bore), never a blade's shape. Places are in the frame of the
 // hull the part is on (m): x from the stern forward, y up from the waterline, z to starboard of that hull's centre line.
@@ -57,6 +58,9 @@ export interface LegSpec extends OnHull {
   propeller: PropellerSpec;
   twin?: boolean;
 }
+
+/** A keel or a skeg added under a hull: a foil, deeper than what turns behind it so that it takes the ground first. */
+export type KeelSpec = FoilSpec & OnHull;
 
 /** A rudder is a foil under the hull; its incidence is its helm. */
 export type RudderSpec = FoilSpec & OnHull;
@@ -121,6 +125,7 @@ export interface WindowSpec extends OnHull {
 }
 
 export interface GearSpec {
+  keels?: KeelSpec[];
   shafts?: ShaftSpec[];
   pods?: PodSpec[];
   legs?: LegSpec[];
@@ -134,7 +139,7 @@ export interface GearSpec {
 }
 
 /** What a drawn part is, for its colour and for what is measured against it. */
-export type GearKind = "propeller" | "shaft" | "strut" | "pod" | "leg" | "rudder" | "thruster" | "fin" | "fitting" | "seacock" | "sonar" | "seachest" | "window";
+export type GearKind = "keel" | "propeller" | "shaft" | "strut" | "pod" | "leg" | "rudder" | "thruster" | "fin" | "fitting" | "seacock" | "sonar" | "seachest" | "window";
 
 /** One drawn piece of a part: a shaft is its tube, its propeller's boss and blades, and its strut. */
 export interface Drawn {
@@ -340,6 +345,7 @@ export function gearParts(body: HullBody, gear: GearSpec, hull = 0): GearPart[] 
     (parts ?? []).forEach((part, index) => {
       if ((part.hull ?? 0) === hull) for (const d of draw(part)) out.push({ group, index, ...d });
     });
+  each("keels", gear.keels, (k) => one("keel", foilGeometry(k)));
   each("shafts", gear.shafts, (s) => shaftGeometry(body, s));
   each("pods", gear.pods, (p) => podGeometry(body, p));
   each("legs", gear.legs, legGeometry);

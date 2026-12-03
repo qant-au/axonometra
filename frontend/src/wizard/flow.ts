@@ -4,6 +4,7 @@
 // the editor then refines: a boat lands on the water in the 3D view, a building or a caravan in the editor.
 
 import type { Building } from "../model.ts";
+import { enginesOf, proposeGear } from "../vessel/gear-fit.ts";
 import { hullCount, outboardRoom } from "../vessel/shell.ts";
 import type { VesselSpec } from "../vessel/spec.ts";
 import { noDetails, type VesselDetails } from "./details.ts";
@@ -69,13 +70,14 @@ export function vesselProblems(b: VesselBasics): (keyof VesselBasics)[] {
   return out;
 }
 
-/** The plan of the boat: the hull type at her size, her decks, and her engines on them. */
+/** The plan of the boat: the hull type at her size, her decks, her engines on them, and the gear such a boat carries (vessel/gear-fit.ts). */
 export function vesselPlan(b: VesselBasics): Building & { vessel: VesselSpec } {
   const type = hullType(b.hull);
   if (!type) throw new Error("no hull chosen");
   // the draft she was given is kept with her, to set against what is drawn as her gear is added (vessel/draft.ts)
   const fitted = { ...type.recipe(b), stated: { draft: b.draft } };
-  return equippedPlan(fitted, proposeEquipment(engineDetails(b), fitted));
+  const plan = equippedPlan(fitted, proposeEquipment(engineDetails(b), fitted));
+  return { ...plan, vessel: { ...plan.vessel, gear: proposeGear(plan.vessel, enginesOf(plan)) } };
 }
 
 /** The basics' problems for the kind chosen, by field. */
