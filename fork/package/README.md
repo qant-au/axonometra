@@ -168,6 +168,22 @@ await mountAxonometra(target, { store: memoryStore({ building }) });
 Buildings: `family-home-two-storey`, `ranch-home-basement`, `acreage-home`, `peptide-lab`,
 `real-estate-office`, `shed-workshop`. Vessel: `fishing-boat-6.5m`.
 
+## The Marine Library
+
+A furniture pack for a boat's plan: tanks, outboards, inboard diesels, generators, batteries, safety gear and
+deck gear, each the size and weight its maker publishes. Pass it as the host's packs and its items are in
+the editor's library with everything else:
+
+```js
+import { mountAxonometra } from "@axonometra/editor";
+import { MARINE_LIBRARY } from "@axonometra/editor/marine";
+
+await mountAxonometra(target, { store, packs: () => [MARINE_LIBRARY] });
+```
+
+`packs` may return any packs in the pack format, and may be async, so a page can fetch them when the planner
+first asks. A tank's capacity is the volume of its box, so resizing the tank changes it.
+
 ## Versions
 
 Pre-1.0. Releases step the patch number (0.8.1, 0.8.2 and so on) until 1.0.0; anything that changes how a

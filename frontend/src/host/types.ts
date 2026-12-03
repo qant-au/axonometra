@@ -3,6 +3,7 @@
 // HomeAssistant-shaped object that createHass() builds from these.
 
 import type { Building } from "../model.ts";
+import type { FurniturePack } from "../packs.ts";
 import type { HassEntity } from "../types.ts";
 
 /** Where the plan and its pictures live. */
@@ -50,6 +51,8 @@ export interface HostOptions {
   plans?: SavedPlans;
   /** Absent: a plan with no live data (pure planning). */
   signals?: SignalSource;
+  /** The furniture packs this host has built in, such as the marine library (marine.ts). Absent: the built-in furniture only. */
+  packs?: () => FurniturePack[] | Promise<FurniturePack[]>;
   /** BCP 47 language: English and German are built in, 16 more load from lang/ when chosen; others fall back to English. Default: the browser's. */
   language?: string;
   /** Whether the viewer may open the editor. Default true. */

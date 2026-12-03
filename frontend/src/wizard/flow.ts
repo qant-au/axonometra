@@ -5,10 +5,10 @@
 
 import type { Building } from "../model.ts";
 import { vesselBuilding } from "../vessel/plan.ts";
-import { hullCount } from "../vessel/shell.ts";
+import { hullCount, outboardRoom } from "../vessel/shell.ts";
 import type { VesselSpec } from "../vessel/spec.ts";
 import { noDetails, type VesselDetails } from "./details.ts";
-import { outboardRoom, proposeEquipment, withEquipment } from "./equipment.ts";
+import { proposeEquipment, withEquipment } from "./equipment.ts";
 import { HULL_TYPES, hullType, type HullMeasures } from "./hulls.ts";
 import { CARAVAN_SIZES, caravanPlan, caravanProblems, HOUSE_DEFAULTS, housePlan, houseProblems, type CaravanBasics, type HouseBasics } from "./structures.ts";
 

@@ -25,7 +25,8 @@
       // of the plans saved here ("Open Existing"). ?plan=<name> opens that plan, and the address follows the plan
       // being worked on. ?fresh starts an empty one in memory (nothing kept); ?ha shows the parts that need a Home
       // Assistant behind the host (off by default: there is none here); ?example=<name> opens one of the example
-      // plans in memory (frontend/src/plans/examples.ts).
+      // plans in memory (frontend/src/plans/examples.ts). The marine library (frontend/src/host/marine.ts) is a
+      // furniture pack this page has built in, fetched when the planner first asks for its packs.
       import { browserPlans, memoryStore, mountAxonometra } from "./axonometra-host.js";
 
       const params = new URLSearchParams(location.search);
@@ -38,6 +39,7 @@
       // a plan in memory offers no saved ones: opening one would not keep its edits
       window.axonometra = await mountAxonometra(document.querySelector("#plan"), {
         ...(memory ? { store: memory } : kept),
+        packs: async () => [(await import("./axonometra-marine.js")).MARINE_LIBRARY],
         language: params.get("lang") ?? undefined,
         homeAssistant: params.has("ha"),
       });

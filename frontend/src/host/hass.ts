@@ -72,9 +72,9 @@ export async function createHass(options: HostOptions): Promise<HassHandle> {
       case "axonometra/saved/open":
         if (!options.plans) throw unsupported(msg.type);
         return { building: await options.plans.open(String(msg.id)) };
-      // furniture packs: none installed in this host yet (importing them is a later step)
+      // furniture packs: the ones the host has built in (importing others is a later step)
       case "axonometra/packs/list":
-        return { packs: [] };
+        return { packs: (await options.packs?.()) ?? [] };
       // the upstream author's shop is not connected (upstream.ts); the engine reads this as "no key"
       case "axonometra/license/get":
         return { instance: "", active: false, key_hint: null, licensee: null, checked_at: null, error: null, shop_url: "", packs: [] };

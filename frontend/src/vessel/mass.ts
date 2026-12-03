@@ -5,6 +5,7 @@
 
 import type { Furniture, FurnitureType } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
+import { componentMass, tankCapacity } from "./components.ts";
 import type { Weighted } from "./spec.ts";
 
 /** Typical masses of the built-in items (kg), as delivered: no water in a bath, no food in a fridge. */
@@ -102,9 +103,9 @@ export function massOn(building: unknown): boolean {
   return (building as { settings?: { mass?: unknown } } | null)?.settings?.mass === true;
 }
 
-/** An item's default mass (kg): its type's, or a pack item's from its box. */
+/** An item's default mass (kg): its type's, a marine item's own (components.ts), or a pack item's from its box. */
 export function defaultMass(item: Item): number {
-  const d = (MASS_DEFAULTS as Record<string, number>)[item.type];
+  const d = (MASS_DEFAULTS as Record<string, number>)[item.type] ?? componentMass(item);
   return d ?? Math.max(0.1, Math.round(item.w * item.d * item.h * PACK_DENSITY * 10) / 10);
 }
 
@@ -124,19 +125,21 @@ const STRINGS = {
     mass_on: "Calculate masses (trim, heel and draining)",
     mass_hint: "Off: the boat sits at her design waterline. On: every item counts, with its default mass unless you enter one.",
     mass: "Mass (kg)",
-    mass_default: "Default {kg} kg",
+    mass_default: "Default {n} kg",
+    capacity: "Capacity {n} L",
   },
   de: {
     mass_on: "Massen berechnen (Trimm, Krängung und Lenzen)",
     mass_hint: "Aus: das Boot liegt auf seiner Konstruktionswasserlinie. An: jedes Teil zählt, mit seiner Standardmasse, solange keine eingetragen ist.",
     mass: "Masse (kg)",
-    mass_default: "Standard {kg} kg",
+    mass_default: "Standard {n} kg",
+    capacity: "Inhalt {n} L",
   },
 } as const;
 
-function say(language: string, key: keyof (typeof STRINGS)["en"], kg?: number): string {
+function say(language: string, key: keyof (typeof STRINGS)["en"], n?: number): string {
   const table = language.startsWith("de") ? STRINGS.de : STRINGS.en;
-  return table[key].replace("{kg}", String(kg ?? ""));
+  return table[key].replace("{n}", String(n ?? ""));
 }
 
 /** The plan setting, in the house settings of a plan drawn in a vessel (nothing for a building). */
@@ -148,9 +151,14 @@ export function massSettingFields(building: unknown, language: string, set: (on:
   ];
 }
 
-/** An item's mass in its form, while the plan calculates masses (empty clears it back to the default). */
+/**
+ * In an item's form on a vessel plan: a tank's capacity (the volume of its box, so resizing the tank changes it), and
+ * while the plan calculates masses the item's mass (empty clears it back to the default).
+ */
 export function massFields(building: unknown, item: Item, language: string, set: (mass: number | null) => void): ModuleField[] {
-  if (!massOn(building) || !(building as { vessel?: unknown } | null)?.vessel) return [];
-  const d = defaultMass(item);
-  return [{ kind: "number", label: say(language, "mass"), value: enteredMass(item), min: 0, step: 0.1, placeholder: say(language, "mass_default", d), set }];
+  if (!(building as { vessel?: unknown } | null)?.vessel) return [];
+  const capacity = tankCapacity(item);
+  const out: ModuleField[] = capacity === null ? [] : [{ kind: "text", text: say(language, "capacity", Math.round(capacity * 1000)) }];
+  if (massOn(building)) out.push({ kind: "number", label: say(language, "mass"), value: enteredMass(item), min: 0, step: 0.1, placeholder: say(language, "mass_default", defaultMass(item)), set });
+  return out;
 }

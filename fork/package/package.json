@@ -35,6 +35,10 @@
       "types": "./types/plans/examples.d.ts",
       "default": "./plans.js"
     },
+    "./marine": {
+      "types": "./types/host/marine.d.ts",
+      "default": "./marine.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

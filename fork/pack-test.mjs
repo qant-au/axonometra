@@ -47,7 +47,7 @@ const size = statSync(tarball).size;
 if (size > TARBALL_BUDGET) failures.push(`tarball is ${(size / 1048576).toFixed(2)} MB (budget ${TARBALL_BUDGET / 1048576} MB)`);
 const files = packed.files.map((f) => f.path);
 const allowed = [
-  /^(index|plans|axonometra|axonometra-(3d|editor|vessel|wizard|fun|osm))\.js$/,
+  /^(index|plans|marine|axonometra|axonometra-(3d|editor|vessel|wizard|fun|osm))\.js$/,
   /^types\/.+\.d\.ts$/,
   /^fonts\/[A-Za-z-]+\.(woff2|txt)$/,
   /^images\/[a-z0-9-]+\.(jpg|png|svg)$/,
@@ -56,8 +56,8 @@ const allowed = [
 ];
 const stray = files.filter((f) => !allowed.some((re) => re.test(f)));
 if (stray.length) failures.push(`files outside the allow-list: ${stray.join(", ")}`);
-for (const must of ["LICENSE", "NOTICE", "README.md", "CHANGELOG.md", "package.json", "index.js", "plans.js", "axonometra.js",
-  "axonometra-3d.js", "types/host/embed.d.ts", "types/plans/examples.d.ts", "fonts/figtree-LICENSE.txt", "fonts/bricolage-grotesque-LICENSE.txt"]) {
+for (const must of ["LICENSE", "NOTICE", "README.md", "CHANGELOG.md", "package.json", "index.js", "plans.js", "marine.js", "axonometra.js",
+  "axonometra-3d.js", "types/host/embed.d.ts", "types/plans/examples.d.ts", "types/host/marine.d.ts", "fonts/figtree-LICENSE.txt", "fonts/bricolage-grotesque-LICENSE.txt"]) {
   if (!files.includes(must)) failures.push(`the tarball has no ${must}`);
 }
 for (const chunk of HOME_ASSISTANT_ONLY) if (files.includes(chunk)) failures.push(`the tarball carries the Home Assistant-only ${chunk}`);
@@ -93,8 +93,9 @@ else ok("a consumer typechecks against the installed package through its exports
 // 3. the standalone smoke checks, against the installed package
 const page = readFileSync(join(root, "fork/standalone/index.html"), "utf8")
   .replace('"./axonometra-host.js"', '"./node_modules/@axonometra/editor/index.js"')
-  .replace('"./axonometra-plans.js"', '"./node_modules/@axonometra/editor/plans.js"');
-if (!page.includes("node_modules/@axonometra/editor/index.js") || !page.includes("node_modules/@axonometra/editor/plans.js")) {
+  .replace('"./axonometra-plans.js"', '"./node_modules/@axonometra/editor/plans.js"')
+  .replace('"./axonometra-marine.js"', '"./node_modules/@axonometra/editor/marine.js"');
+if (["index.js", "plans.js", "marine.js"].some((f) => !page.includes(`node_modules/@axonometra/editor/${f}`))) {
   failures.push("the demo page's imports changed: fork/pack-test.mjs no longer rewrites them to the package");
 }
 writeFileSync(join(consumer, "index.html"), page);

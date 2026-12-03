@@ -2,7 +2,7 @@
 // vessel plan carries (a mass and a box, vessel/spec.ts), placed where such things usually go, for the editor to move
 // later. The first-run wizard asks only for the engines (flow.ts); tanks and batteries come with a boat's readings.
 
-import { hullCount, vesselBodies, vesselMounts } from "../vessel/shell.ts";
+import { hullCount, outboardRoom, vesselBodies, vesselMounts } from "../vessel/shell.ts";
 import type { VesselComponent, VesselSpec } from "../vessel/spec.ts";
 import type { EngineDetails, TankDetails, TankFluid, VesselDetails } from "./details.ts";
 
@@ -17,8 +17,6 @@ export interface ProposedComponent {
 /** What a full tank's contents weigh (kg/m³). */
 const DENSITY: Record<TankFluid, number> = { fuel: 740, freshWater: 1000, wasteWater: 1010, blackWater: 1020, liveWell: 1025, lubrication: 880, gas: 550 };
 const FLUID: Record<TankFluid, string> = { fuel: "Fuel", freshWater: "Fresh Water", wasteWater: "Grey Water", blackWater: "Black Water", liveWell: "Live Well", lubrication: "Oil", gas: "Gas" };
-/** Mount spacing of twin and triple outboards (hull/open.ts). */
-const SPACING = 0.66;
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -34,11 +32,6 @@ export function engineMass(e: EngineDetails): number {
 export function tankMass(t: TankDetails): number {
   const cap = t.capacity ?? 0.1;
   return Math.round(cap * DENSITY[t.fluid] + 10 + cap * 50);
-}
-
-/** How many outboards her transom takes; a catamaran's two, each as many. */
-export function outboardRoom(spec: VesselSpec): number {
-  return hullCount(spec) * (Math.floor(spec.open.transom.width / SPACING + 1e-9) + 1);
 }
 
 /** Her length overall and greatest beam (m), whatever her hull is given as. */

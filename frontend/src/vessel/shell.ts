@@ -37,6 +37,11 @@ export function across(mesh: Mesh, center: number): Mesh {
   return center === 0 ? mesh : { positions: mesh.positions.map((v, i) => (i % 3 === 2 ? v + center : v)), indices: mesh.indices };
 }
 
+/** How many outboards her transom takes at their usual spacing (hull/open.ts: 0.66 m); a catamaran's two, each as many. */
+export function outboardRoom(spec: VesselSpec): number {
+  return hullCount(spec) * (Math.floor(spec.open.transom.width / 0.66 + 1e-9) + 1);
+}
+
 /** The mounts the recipe asks for: its outboards' clamping points, shared out over her hulls. */
 export function vesselMounts(spec: VesselSpec, shells = vesselShells(spec)): Mount[] {
   const n = spec.outboards ?? 0;

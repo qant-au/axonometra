@@ -5,6 +5,12 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 
 ## Unreleased
 
+- The marine library, `MARINE_LIBRARY` in `@axonometra/editor/marine`: a furniture pack of tanks (fuel, fresh,
+  grey and black water), outboards, inboard diesels, generators, batteries, safety gear and deck gear, each
+  the size and weight its maker publishes. A host passes it in the new `packs` option
+  (`() => FurniturePack[]`, or async), and its items are in the editor's library.
+- On a vessel plan a tank's form shows its capacity, the volume of its box. With masses on, a marine item
+  counts with its maker's weight, and a tank with its contents.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
   the saved plans a host gives in the new `plans` option (`SavedPlans`: `list()` and `open(id)`).
 - `browserPlans(current?, onCurrent?)`: a store and a `plans` list over every plan saved in the browser.

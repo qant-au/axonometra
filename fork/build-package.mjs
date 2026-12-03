@@ -6,7 +6,8 @@
 // fork/package/; LICENSE and NOTICE from the repository root). index.js is the embedding API (frontend/src/host/embed.ts:
 // mountAxonometra, the plan stores, the signal sources); it loads the engine's main bundle, axonometra.js, from
 // beside itself, and that loads its other chunks the same way. three.js is only in axonometra-3d.js, which is
-// loaded when a 3D view first opens. plans.js holds the example plans (frontend/src/plans/examples.ts).
+// loaded when a 3D view first opens. plans.js holds the example plans (frontend/src/plans/examples.ts), and marine.js
+// the marine library (frontend/src/host/marine.ts), a furniture pack a host passes as HostOptions.packs.
 //
 // Only the chunks a host without Home Assistant can reach are shipped. The four that only Home Assistant uses
 // (the dashboard card editor, locating, time travel and voice) stay out; the engine never asks for them unless
@@ -45,7 +46,7 @@ const HOME_ASSISTANT_ONLY = ["axonometra-card-editor.js", "axonometra-locate.js"
 
 // size budgets: the host entry stays small; the whole folder is held to what it measured when the package was made
 // plans.js 72 KB on 2026-11-24 (was 64): a vessel plan may stand on any hull source, so the Ship-D parameterisation comes with the example boat
-const BUDGETS = { "index.js": 48 * 1024, "plans.js": 72 * 1024 };
+const BUDGETS = { "index.js": 48 * 1024, "plans.js": 72 * 1024, "marine.js": 64 * 1024 };
 // whole folder 6.5 MB with upstream 3.4.1 (was 5 MB, at 2.0.4): its new editor and 3D features, Slovak and Turkish,
 // the texts the new features brought in every language, and the OpenStreetMap chunk
 const TOTAL_BUDGET = 6.5 * 1024 * 1024;
@@ -84,6 +85,7 @@ for (const f of ["README.md", "CHANGELOG.md"]) cpSync(join(root, "fork/package",
 for (const f of ["LICENSE", "NOTICE"]) cpSync(join(root, f), join(out, f));
 await bundle("frontend/src/host/embed.ts", "index.js");
 await bundle("frontend/src/plans/examples.ts", "plans.js");
+await bundle("frontend/src/host/marine.ts", "marine.js");
 
 // type declarations for the public API, then a consumer compiled against them
 const tsc = join(frontend, "node_modules/.bin/tsc");

@@ -4,6 +4,7 @@
 
 import { browserPlans, browserStore, memoryStore, mountAxonometra, signalK, staticSignals, vesselStore, zoneOf } from "@axonometra/editor";
 import type { HostOptions, MountOptions, PathState, PlanStore, Planner, SavedPlan, SavedPlans, SignalKStatus, SignalKVessel, SignalSource, VesselState } from "@axonometra/editor";
+import { MARINE_LIBRARY } from "@axonometra/editor/marine";
 import { EXAMPLE_PLANS, examplePlan } from "@axonometra/editor/plans";
 
 // a host's own store, written against the interface
@@ -30,7 +31,8 @@ const serverPlans: SavedPlans = {
 };
 const kept: { store: PlanStore; plans: SavedPlans } = browserPlans(null, (name) => name.trim());
 
-const host: HostOptions = { store: serverStore, plans: serverPlans, signals: source, language: "en", admin: true };
+// the marine library, with whatever packs of its own a host has
+const host: HostOptions = { store: serverStore, plans: serverPlans, signals: source, packs: () => [MARINE_LIBRARY], language: "en", admin: true };
 const options: MountOptions = { ...host, store: browserStore("my-boat"), narrow: false };
 
 export async function mount(target: HTMLElement): Promise<Planner> {
