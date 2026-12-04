@@ -40,14 +40,16 @@ const GEAR: Partial<Record<GearKind, number>> = { propeller: BRONZE, fitting: BR
  * The plates of each of her hulls: the outside of the skin see-through, the inside and every other plate solid. Not
  * the sole: the plan draws its decks itself (plan.ts), and two surfaces at one height flicker. With them what sits
  * on the hull without being its shape: a RIB's tube, a keel, its bulb and a rudder, and her gear under the water.
+ * With `raised` her sonars are drawn up whatever her recipe has them at: what lowers them then is their motion (pose.ts).
  */
-export function vesselMeshes(spec: VesselSpec): VesselMesh[] {
+export function vesselMeshes(spec: VesselSpec, raised = false): VesselMesh[] {
+  const gear = raised && spec.gear?.sonars ? { ...spec.gear, sonars: spec.gear.sonars.map((s) => ({ ...s, deployed: 0 })) } : spec.gear;
   const shells = vesselShells(spec);
   const out: VesselMesh[] = [];
   shells.forEach(({ open, center }, k) => {
     for (const p of open.pieces) if (p.name !== "sole") out.push({ name: p.name, ...across(p.mesh, center), color: p.name === "skin" ? OUTSIDE : PLATE, ...(p.name === "skin" ? { see: true } : {}) });
     out.push({ name: "inside", ...across(bodyMesh(open.inner, 32, open.deck, false), center), color: PLATE });
-    for (const g of spec.gear ? gearParts(open.body, spec.gear, k) : []) {
+    for (const g of gear ? gearParts(open.body, gear, k) : []) {
       const motion = motionOf(g);
       out.push({ name: g.kind, ...across(ringsMesh(g.geometry), center), color: GEAR[g.kind] ?? PLATE, part: { group: g.group, index: g.index }, ...(motion ? { motion } : {}) });
     }
@@ -87,7 +89,7 @@ export interface VesselScene {
  * the water where her load puts it, and what of her items is drawn from a reading.
  */
 export function vesselScene(building: unknown, spec: VesselSpec): VesselScene {
-  const meshes = vesselMeshes(spec);
+  const meshes = vesselMeshes(spec, true);
   for (const b of bearerMeshes(building, vesselShells(spec))) meshes.push({ name: "bearer", ...b, color: PLATE });
   const f = vesselFloat(building, spec);
   for (const p of f.placed) meshes.push({ name: p.name, ...box(p.at, p.size), color: COMPONENT });

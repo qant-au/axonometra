@@ -350,6 +350,20 @@ The house settings say her heel and her trim as measured beside what her load gi
 "Show her heel and trim in 3D" there draws her upright when it is off, and the plan keeps that as
 `settings.upright`. While she is walked through, the camera stays where the walk has it and the horizon is level.
 
+### What Lowers Or Tilts
+
+A sonar that lowers through her bottom and the outboards on her plan have one state: where each is now.
+
+| Part | Where It Is Now | In 3D |
+|---|---|---|
+| Outboard | Its reading, where its Tilt is linked and has one: `propulsion.<id>.drive.trimState`, a ratio, 1 all the way up. Else her plan's switch, "Outboards tilted up, where no reading says how far" (`settings.outboards_up`) | Tilted about its bracket's seat by that share of 70° |
+| Sonar | Her plan's switch, "Sonar lowered" (`deployed` on the sonar in her recipe). No path of her data reports it | Lowered by that share of its stroke. Changed while the view is open, it travels at 12.5 mm a second; a plan that is opened is drawn as it stands |
+
+The house settings say it under "Draft", with both switches: her draft as that state has her now and the
+part that reaches it, the state itself, her draft with everything up, which is the one set against the draft
+stated, and her draft with everything down. An outboard is measured as it is drawn: to the foot of its skeg
+when it is down. A boat with nothing that lowers or tilts has her draft as drawn there.
+
 ## Versions
 
 Pre-1.0. Releases step the patch number (0.8.1, 0.8.2 and so on) until 1.0.0; anything that changes how a

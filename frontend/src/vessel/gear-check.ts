@@ -12,7 +12,7 @@ import { lateralPlane } from "../hull/hydrostatics.ts";
 import { bottomOn, bottomPoint, foilGeometry, sidePoint, type FoilSpec, type Vec3 } from "../hull/parts.ts";
 import { sectionAt, sheerAt } from "../hull/sections.ts";
 import type { HullBody } from "../hull/types.ts";
-import { vesselDraft } from "./draft.ts";
+import { deepest } from "./draft.ts";
 import { vesselShells, type Shell } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
@@ -227,7 +227,7 @@ export function gearCheck(spec: VesselSpec): GearFinding[] {
   const out: GearFinding[] = [];
   const shells = vesselShells(spec);
   // her keel line: the deepest of her hulls, her keels and their bulbs, without the rest of her gear
-  const keel = -vesselDraft({ ...spec, gear: gear.keels ? { keels: gear.keels } : undefined, stated: undefined }).up;
+  const keel = -deepest({ ...spec, gear: gear.keels ? { keels: gear.keels } : undefined }).depth;
   const beam = halfBeam(shells);
   const hullOf = (part: { hull?: number }) => shells[part.hull ?? 0] ?? shells[0];
   const drawn = shells.flatMap(({ open, center }, hull) => gearParts(open.body, gear, hull).map((part) => ({ part, center, hull })));

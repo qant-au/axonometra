@@ -118,10 +118,11 @@ let vessel: Awaited<ReturnType<typeof loadVessel>> | null = null;
 
 /**
  * A vessel plan's gear in the plan settings (gear-fields.ts, in the vessel bundle): how she is driven and what she
- * carries, her draft as drawn against the one stated, her propellers against their engines' power, and what the gear
- * check finds. A choice changes the plan to the gear proposed for it. Made again whenever the plan changes; until the
- * answer is there the last one stays. Before them, how she lies: her heel and her trim as her data measures them
- * beside what her load gives, and the switch that draws them in 3D.
+ * carries, her propellers against their engines' power, and what the gear check finds. A choice changes the plan to
+ * the gear proposed for it. Made again whenever the plan changes; until the answer is there the last one stays.
+ * Before them, what follows her data as it is now: how she lies, her heel and her trim as measured beside what her
+ * load gives, with the switch that draws them in 3D; and her draft as what lowers or tilts of her has it, against
+ * the one stated, with the plan's switches for her sonar and her outboards.
  */
 export function vesselGearFields(building: unknown, hass: HomeAssistant | undefined, redraw: () => void, change: (edit: (plan: Building) => void) => void): ModuleField[] {
   const spec = vesselOf(building);
@@ -132,19 +133,27 @@ export function vesselGearFields(building: unknown, hass: HomeAssistant | undefi
     void loadVessel().then((m) => {
       vessel = m;
       if (gearFor !== building) return;
-      gearRows = m.gearFields(building, spec, language, (gear) => change((plan) => setGear(plan, gear)));
+      gearRows = m.gearFields(building, spec, language, (g) => change((plan) => setGear(plan, g)));
       redraw();
     });
   }
-  const lie = vessel?.lieFields(building, spec, hass?.states ?? {}, language, (shown) => change((plan) => setUpright(plan, !shown))) ?? [];
-  return [...lie, ...gearRows];
+  if (!vessel) return gearRows;
+  const states = hass?.states ?? {};
+  const gear = (g: GearSpec) => change((plan) => setGear(plan, g));
+  const flag = (key: "upright" | "outboards_up") => (on: boolean) => change((plan) => setSwitch(plan, key, on));
+  const upright = flag("upright");
+  return [...vessel.lieFields(building, spec, states, language, (shown) => upright(!shown)), ...vessel.draftFields(building, spec, states, language, gear, flag("outboards_up")), ...gearRows];
 }
 
-/** Have a vessel plan draw her upright in 3D however she lies, or as she lies (a change of the plan, made on the editor's copy of it). */
-export function setUpright(building: unknown, upright: boolean): void {
-  const settings = (building as { settings: { upright?: boolean } }).settings;
-  if (upright) settings.upright = true;
-  else delete settings.upright;
+/**
+ * Set one of a vessel plan's own switches, or take it off again (a change of the plan, made on the editor's copy of
+ * it): `upright` draws her upright in 3D however she lies, and `outboards_up` tilts up the outboards no reading
+ * speaks for.
+ */
+export function setSwitch(building: unknown, key: "upright" | "outboards_up", on: boolean): void {
+  const settings = (building as { settings: Record<string, unknown> }).settings;
+  if (on) settings[key] = true;
+  else delete settings[key];
 }
 
 /** Give a vessel plan its gear (a change of the plan, made on the editor's copy of it). */

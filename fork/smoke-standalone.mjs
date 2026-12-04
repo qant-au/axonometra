@@ -139,6 +139,21 @@ try {
   // she carries items of the marine library: a tank in her bilge, and on her sole's level her outboards and her battery
   const carried = boat.floors.map((f) => f.furniture.map((i) => i.type.split(":").pop()).join(",")).join(" / ");
   if (carried !== "fuel_tank_petrol / outboard_147kw,outboard_147kw,battery_agm_105ah") failures.push(`the example boat carries ${carried}`);
+  // what tilts of her follows her plan's switch (frontend/src/vessel/draft.ts): her outboards have no reading, so with
+  // the switch on the 3D view tilts them all the way up, 70 degrees, and with it off again they are down
+  const tilts = (up) =>
+    page.evaluate(
+      async (boat, up) => {
+        await window.axonometra.element.hass.callWS({ type: "axonometra/building/save", building: { ...boat, settings: { ...boat.settings, ...(up ? { outboards_up: true } : {}) } } });
+        await new Promise((ok) => setTimeout(ok, 2500));
+        const viewer = window.axonometra.element.shadowRoot.querySelector("axonometra-view3d").viewer;
+        return [...viewer.packLive].filter(([, l]) => l.bind.slot === "tilt").map(([, l]) => Math.round((l.mesh.rotation.z * 180) / Math.PI) || 0).join(",");
+      },
+      boat,
+      up,
+    );
+  const tilted = [await tilts(true), await tilts(false)].join(" / ");
+  if (tilted !== "-70,-70 / 0,0") failures.push(`with her plan's switch on and then off, her outboards are tilted ${tilted} degrees`);
   // the first-run wizard (frontend/src/wizard/): an empty plan opens it by itself, on its start page; each kind has one
   // page of basics after it. A boat lands on the water with her decks and engines; a building and a caravan land in
   // the editor with their outline
@@ -603,6 +618,24 @@ try {
     stream.send(delta(27, { "navigation.attitude": { roll: 0, pitch: 0 } }));
     await liesAs([0, 1, 0], "with her list gone");
     await tankIs(["sensor.sk_tanks_fuel_0_current_level", 0.55, true, true, 0.55], "upright again");
+
+    // what lowers of her follows her plan (frontend/src/vessel/draft.ts): a sonar her recipe has down is drawn down by
+    // its stroke, and raised by a change of her plan it travels up no faster than its maker has it, 12.5 mm a second
+    const sonar = (deployed) =>
+      page.evaluate(async (deployed) => {
+        const hass = window.axonometra.element.hass;
+        const { building } = await hass.callWS({ type: "axonometra/building/get" });
+        building.vessel.gear.sonars = [{ x: 8, off: 0, diameter: 0.152, stroke: 0.25, trunk: 1, ...(deployed ? { deployed } : {}) }];
+        await hass.callWS({ type: "axonometra/building/save", building });
+      }, deployed);
+    const lowered = () => page.evaluate(() => window.axonometra.element.shadowRoot.querySelector("axonometra-view3d").viewer.vessel.movers.find((m) => m.id === "sonars.0")?.group.position.y ?? null);
+    await sonar(1);
+    await new Promise((ok) => setTimeout(ok, 3000));
+    const down = await lowered();
+    await sonar(0);
+    await new Promise((ok) => setTimeout(ok, 4000));
+    const rising = await lowered();
+    if (down !== -0.25 || !(rising > -0.25 && rising < -0.15)) failures.push(`her sonar, lowered by her plan, is at ${down} m; 4 s after her plan raised it, at ${rising} m`);
   } finally {
     stream.close();
   }
@@ -615,4 +648,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, moves her propellers, her rudders and her thruster with her data, and heels her in the picture with her list (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, moves her propellers, her rudders and her thruster with her data, heels her in the picture with her list, and tilts her outboards and moves her sonar as her plan has them (${shots}/standalone-smoke*.png)`);

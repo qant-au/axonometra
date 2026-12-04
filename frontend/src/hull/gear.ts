@@ -195,6 +195,8 @@ export interface Drawn {
   geometry: PartGeometry;
   /** A piece of a propeller: which of its part's propellers it is of, counted in the order of their hubs. */
   propeller?: number;
+  /** A piece that lowers out of her: a sonar's transducer. */
+  lowers?: true;
 }
 
 /** A drawn piece and the recipe's part it belongs to: the list it is in, and where in that list. */
@@ -450,7 +452,7 @@ export function sonarGeometry(body: HullBody, s: SonarSpec): Drawn[] {
   const tip = retractableTip({ fitting, stroke: s.stroke, deployed: s.deployed ?? 0 })[1];
   return [
     { kind: "sonar", geometry: upright(x, z, y, y + s.trunk, 0.625 * s.diameter) },
-    { kind: "sonar", geometry: upright(x, z, tip, tip + s.trunk, s.diameter / 2) },
+    { kind: "sonar", geometry: upright(x, z, tip, tip + s.trunk, s.diameter / 2), lowers: true },
   ];
 }
 

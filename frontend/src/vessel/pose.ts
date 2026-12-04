@@ -2,7 +2,7 @@
 // gear that moves has a motion: a propeller spins about its axis; a rudder, a fin, a pod, a sterndrive's leg and a
 // waterjet's nozzle are turned about theirs; a thruster's tunnel is lit while it runs. vesselPose says how far each
 // is moved now, from her readings alone. A motion it says nothing of stays as her recipe draws it: a reading she
-// does not have moves nothing.
+// does not have moves nothing. A sonar's transducer is lowered as far as her plan has it, for nothing reports it.
 //
 // What is read, by its Signal K path (specification 1.8.4, schemas/groups):
 // - propulsion.<id>.revolutions (Hz) and propulsion.<id>.transmission.gear ("Forward", "Neutral", "Reverse",
@@ -16,7 +16,7 @@
 //   inside their travel. No path reports a fin's angle, so this too is shown and not measured.
 // - A thruster under propulsion says whether it runs. Nothing says which way it pushes, and nothing is drawn of that.
 
-import { hands, jetTurn, legHubs, podHubs, saildriveHub, type Driven, type GearPart, type PropellerSpec } from "../hull/gear.ts";
+import { hands, jetTurn, legHubs, podHubs, saildriveHub, sonarDrop, type Driven, type GearPart, type PropellerSpec } from "../hull/gear.ts";
 import { bottomPoint, type Vec3 } from "../hull/parts.ts";
 import { bodyRange } from "../hull/sections.ts";
 import type { Floor, Furniture } from "../model.ts";
@@ -31,14 +31,17 @@ import type { VesselSpec } from "./spec.ts";
 export interface Motion {
   /**
    * "spin": it turns on about its axis, its pose the turns a second. "turn": it is turned about its axis, its pose the
-   * angle (rad). "lit": it is drawn in the colour of what runs while its pose is 1.
+   * angle (rad). "lit": it is drawn in the colour of what runs while its pose is 1. "slide": it is moved along its
+   * axis from where it is drawn, its pose how far (m).
    */
-  kind: "spin" | "turn" | "lit";
+  kind: "spin" | "turn" | "lit" | "slide";
   /** A point on the axis, and the axis: a pose above nothing turns right-handed about it. */
   pivot: Vec3;
   axis: Vec3;
   /** The motion that carries this one with it: a pod's propellers turn with their pod. */
   on?: string;
+  /** How fast it moves at most (a second), where its maker says; without one it comes to its pose as fast as a reading's change is drawn. */
+  rate?: number;
 }
 
 /**
@@ -55,14 +58,21 @@ const DRAWN = { slower: 30, most: 1 };
  */
 const STEERS = { pods: 30, legs: 28, jets: 27 };
 
+/**
+ * How fast a sonar's transducer is raised or lowered (m a second): Furuno's CH-500, whose travel the gear fit draws
+ * (Operator's Manual OME-13540-F1, 2022: "raise or lower" in 20 s at 250 mm of travel, 30 s at 400 mm).
+ */
+const LOWERS = 0.25 / 20;
+
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 const within = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 /** Which way a foil's span runs (hull/parts.ts): 0 straight down, 90 out to starboard. */
 const spanAxis = (direction = 0): Vec3 => [0, -Math.cos(rad(direction)), Math.sin(rad(direction))];
 
 /** The motion a drawn piece of her gear has, by its name; none for a piece that stays where it is. */
-export function motionOf(p: Pick<GearPart, "group" | "index" | "kind" | "propeller">): string | undefined {
+export function motionOf(p: Pick<GearPart, "group" | "index" | "kind" | "propeller" | "lowers">): string | undefined {
   const part = `${p.group}.${p.index}`;
+  if (p.lowers) return part;
   if (p.kind === "propeller") return `${part}.${p.propeller ?? 0}`;
   if (p.group === "pods" || p.group === "legs" || p.group === "rudders" || p.group === "fins" || p.group === "thrusters") return part;
   return p.group === "jets" && p.kind === "nozzle" ? part : undefined;
@@ -74,6 +84,7 @@ export function motionOf(p: Pick<GearPart, "group" | "index" | "kind" | "propell
  * right-handed about it: clockwise seen from astern. What steers her turns about an axis pointing up, so that an
  * angle above nothing swings its after end to starboard, as a rudder to starboard does. A fin's axis is its span, out
  * from her, so that an angle above nothing lifts its leading edge on her starboard side and lowers it on her port.
+ * A sonar's transducer slides straight down from where it is drawn when it is up.
  */
 export function vesselMotions(spec: VesselSpec): Record<string, Motion> {
   const out: Record<string, Motion> = {};
@@ -117,6 +128,7 @@ export function vesselMotions(spec: VesselSpec): Record<string, Motion> {
     out[`fins.${i}`] = { ...turn, axis: [0, 0 - turn.axis[1], 0 - turn.axis[2]] };
   });
   (gear.thrusters ?? []).forEach((t, i) => (out[`thrusters.${i}`] = { kind: "lit", pivot: at([t.x, t.y, 0], t.hull), axis: [0, 0, 1] }));
+  (gear.sonars ?? []).forEach((_, i) => (out[`sonars.${i}`] = { kind: "slide", pivot: [0, 0, 0], axis: [0, -1, 0], rate: LOWERS }));
   return out;
 }
 
@@ -196,8 +208,8 @@ function thrusterThings(spec: VesselSpec, data: HerData): Map<number, string> {
 
 /**
  * How far each motion of her gear is moved now, by its name: a spin's turns a second, a turn's angle (rad), 1 or 0
- * for what is lit. Only what her data says: a motion with no reading behind it is not here, and stays as her recipe
- * draws it.
+ * for what is lit, how far a slide has gone (m). Only what her data says: a motion with no reading behind it is not
+ * here, and stays as her recipe draws it. A sonar is the one that her plan says: how far down her recipe has it.
  */
 export function vesselPose(spec: VesselSpec, data: HerData): Record<string, number> {
   const out: Record<string, number> = {};
@@ -211,6 +223,7 @@ export function vesselPose(spec: VesselSpec, data: HerData): Record<string, numb
   if (helm !== null && own) out[`foils.${spec.foils!.indexOf(own)}`] = helm + rad(own.incidence ?? 0);
   const gear = spec.gear;
   if (!gear) return out;
+  (gear.sonars ?? []).forEach((s, i) => (out[`sonars.${i}`] = sonarDrop(s)));
   const shells = vesselShells(spec);
   const thingOf = (d: Driven): string | null => (d.engine ? data.thing(d.engine) : null);
 

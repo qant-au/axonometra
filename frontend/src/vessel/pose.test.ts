@@ -279,3 +279,22 @@ test("pose: every piece of her gear that moves names a motion of her scene", () 
   assert.equal(spins.length, 2);
   assert.deepEqual(spins.map(([, m]) => Math.round(m.pivot[2] * 100) / 100).sort((a, b) => a - b), centers.map((c) => Math.round(c * 100) / 100).sort((a, b) => a - b));
 });
+
+test("pose: a sonar's transducer slides down as far as her plan has it lowered, at its maker's rate", () => {
+  const { spec, plan } = boat("semi-displacement-cruiser", 1, { sonar: true });
+  const sonar = spec.gear!.sonars![0];
+  // straight down from where it is drawn when up, no faster than 250 mm in 20 s
+  assert.deepEqual(vesselMotions(spec)["sonars.0"], { kind: "slide", pivot: [0, 0, 0], axis: [0, -1, 0], rate: 0.0125 });
+  assert.equal(vesselPose(spec, data({}))["sonars.0"], 0);
+  const lowered = (deployed: number): VesselSpec => ({ ...spec, gear: { ...spec.gear, sonars: [{ ...sonar, deployed }] } });
+  near(vesselPose(lowered(1), data({}))["sonars.0"], sonar.stroke, "all the way down");
+  near(vesselPose(lowered(0.4), data({}))["sonars.0"], 0.4 * sonar.stroke, "part of the way");
+  // her scene draws it up whatever her recipe says, with that motion; its trunk stays where it is
+  const lowest = (b: unknown, s: VesselSpec) =>
+    vesselScene(b, s)
+      .meshes.filter((m) => m.name === "sonar")
+      .map((m) => ({ motion: m.motion, y: Math.min(...m.positions.filter((_, i) => i % 3 === 1)) }));
+  const up = lowest(plan, spec);
+  assert.deepEqual(up.map((m) => m.motion), [undefined, "sonars.0"]);
+  assert.deepEqual(lowest({ ...plan, vessel: lowered(1) }, lowered(1)), up);
+});

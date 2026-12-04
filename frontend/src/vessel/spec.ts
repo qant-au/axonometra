@@ -73,3 +73,8 @@ export function vesselOf(building: unknown): VesselSpec | null {
 export function uprightOn(building: unknown): boolean {
   return (building as { settings?: { upright?: unknown } } | null)?.settings?.upright === true;
 }
+
+/** Whether the plan has her outboards tilted up where no reading says how far (down unless its settings say so). */
+export function tiltedOn(building: unknown): boolean {
+  return (building as { settings?: { outboards_up?: unknown } } | null)?.settings?.outboards_up === true;
+}

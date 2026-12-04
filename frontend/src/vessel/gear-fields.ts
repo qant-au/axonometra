@@ -1,22 +1,36 @@
 // Axonometra: a vessel's gear in the editor's plan settings (in-editor.ts asks for it): how each of her inboards
 // drives her and what she carries beyond what she would anyway, each choice proposing her gear again (gear-fit.ts);
-// her draft as she is drawn against the one stated (draft.ts); each propeller with its hand against what its engine's
+// each propeller with its hand against what its engine's
 // power asks; her rudders against her lateral plane; and what the gear check finds (gear-check.ts). Made here in the vessel bundle, so its texts load with the hull code and not with the
 // editor. Lengths are in metres and millimetres, as the recipe's are. How she lies has its own rows (lieFields): her
 // heel and her trim as her data measures them beside what her load gives, and the switch that draws them in 3D.
+// So has her draft (draftFields): as what lowers or tilts of her has it now, against the one stated (draft.ts).
 
 import type { FittingSpec, GearSpec } from "../hull/gear.ts";
 import type { ModuleField } from "../modules.ts";
-import { vesselDraft } from "./draft.ts";
+import { vesselDraft, vesselLowered, type Draft } from "./draft.ts";
 import { gearCheck, rudderShares, RULES, type GearFinding, type GearRef } from "./gear-check.ts";
 import { driveKinds, driving, enginesOf, gearWants, propellerReport, proposeGear, type Drive, type EngineAt, type GearWants } from "./gear-fit.ts";
 import { vesselFloat, vesselLie, type VesselFloat } from "./load.ts";
 import { herData } from "./pose.ts";
 import { vesselShells } from "./shell.ts";
-import { uprightOn, type VesselSpec } from "./spec.ts";
+import { tiltedOn, uprightOn, type VesselSpec } from "./spec.ts";
 
 const EN = {
   heading: "Gear",
+  herDraft: {
+    heading: "Draft",
+    lowered: "Sonar lowered",
+    tilted: "Outboards tilted up, where no reading says how far",
+    now: "Draft now: {now} m, to her {part}.",
+    state: "Now: {things}.",
+    sonar: ["sonar up", "sonar down", "sonar {share} % down"],
+    outboards: ["{boards} down", "{boards} tilted up", "{boards} tilted {share} % up"],
+    boards: ["outboard", "outboards"],
+    measured: "{thing} (measured)",
+    up: "With everything up: {up} m, to her {part}.",
+    down: "With everything down: {down} m.",
+  },
   lie: {
     heading: "Heel And Trim",
     shown: "Show her heel and trim in 3D",
@@ -59,7 +73,6 @@ const EN = {
   agrees: "That is the draft stated.",
   deeper: "Stated: {stated} m. She is drawn {by} m deeper.",
   shallower: "Stated: {stated} m. She is drawn {by} m shallower.",
-  down: "With her sonar down: {down} m.",
   propeller: "Propeller {n}: {d} mm, {hand}. Her {kw} kW engine's is {a} mm.",
   propellerOnly: "Propeller {n}: {d} mm, {hand}.",
   hands: { right: "right-handed", left: "left-handed", both: "two turning opposite ways" },
@@ -90,12 +103,25 @@ const EN = {
   small: "{part}: her rudders together are {measured} m², and the least for her lateral plane is {needs} m²",
   narrow: "{part} is {measured} times as deep as it is wide; more than {needs} is to be avoided",
   ownRudder: "Her own rudder",
-  parts: { skin: "hull", keel: "keel", foil: "keel", bulb: "keel's bulb", propeller: "propeller", rudder: "rudder", strut: "shaft strut", saildrive: "saildrive", fin: "fin", fitting: "fitting", tube: "tube" } as Record<string, string>,
+  parts: { skin: "hull", keel: "keel", foil: "keel", bulb: "keel's bulb", propeller: "propeller", rudder: "rudder", strut: "shaft strut", saildrive: "saildrive", pod: "pod", leg: "sterndrive", fin: "fin", fitting: "fitting", tube: "tube", sonar: "sonar", outboard: "outboard", outboards: "outboards" } as Record<string, string>,
   groups: { shafts: "Shaft", pods: "Pod", legs: "Sterndrive", saildrives: "Saildrive", jets: "Waterjet", rudders: "Rudder", keels: "Keel", thrusters: "Thruster", fins: "Fin", sonars: "Sonar", seaChests: "Sea chest", windows: "Window", intake: "Intake", discharge: "Discharge", transducer: "Transducer" } as Record<string, string>,
 };
 
 const DE: typeof EN = {
   heading: "Ausrüstung am Rumpf",
+  herDraft: {
+    heading: "Tiefgang",
+    lowered: "Sonar abgesenkt",
+    tilted: "Außenborder hochgeklappt, wo kein Messwert sagt, wie weit",
+    now: "Tiefgang jetzt: {now} m, bis {part}.",
+    state: "Jetzt: {things}.",
+    sonar: ["Sonar oben", "Sonar unten", "Sonar zu {share} % abgesenkt"],
+    outboards: ["{boards} unten", "{boards} hochgeklappt", "{boards} zu {share} % hochgeklappt"],
+    boards: ["Außenborder", "Außenborder"],
+    measured: "{thing} (gemessen)",
+    up: "Alles oben: {up} m, bis {part}.",
+    down: "Alles unten: {down} m.",
+  },
   lie: {
     heading: "Krängung und Trimm",
     shown: "Krängung und Trimm in 3D zeigen",
@@ -138,7 +164,6 @@ const DE: typeof EN = {
   agrees: "Das ist der angegebene Tiefgang.",
   deeper: "Angegeben: {stated} m. Gezeichnet ist sie {by} m tiefer.",
   shallower: "Angegeben: {stated} m. Gezeichnet ist sie {by} m flacher.",
-  down: "Mit abgesenktem Sonar: {down} m.",
   propeller: "Propeller {n}: {d} mm, {hand}. Zu ihrem Motor mit {kw} kW gehören {a} mm.",
   propellerOnly: "Propeller {n}: {d} mm, {hand}.",
   hands: { right: "rechtsdrehend", left: "linksdrehend", both: "zwei gegenläufige" },
@@ -169,7 +194,7 @@ const DE: typeof EN = {
   small: "{part}: ihre Ruder haben zusammen {measured} m², für ihren Lateralplan sind mindestens {needs} m² nötig",
   narrow: "{part} ist {measured}-mal so tief wie breit; mehr als {needs} ist zu vermeiden",
   ownRudder: "Ihr eigenes Ruder",
-  parts: { skin: "zum Rumpf", keel: "zum Kiel", foil: "zum Kiel", bulb: "zur Kielbombe", propeller: "zum Propeller", rudder: "zum Ruder", strut: "zum Wellenbock", saildrive: "zum Saildrive", fin: "zur Flosse", fitting: "zum Borddurchlass", tube: "zum Schlauch" },
+  parts: { skin: "zum Rumpf", keel: "zum Kiel", foil: "zum Kiel", bulb: "zur Kielbombe", propeller: "zum Propeller", rudder: "zum Ruder", strut: "zum Wellenbock", saildrive: "zum Saildrive", pod: "zum Pod", leg: "zum Z-Antrieb", fin: "zur Flosse", fitting: "zum Borddurchlass", tube: "zum Schlauch", sonar: "zum Sonar", outboard: "zum Außenborder", outboards: "zu den Außenbordern" },
   groups: { shafts: "Welle", pods: "Pod", legs: "Z-Antrieb", saildrives: "Saildrive", jets: "Wasserstrahlantrieb", rudders: "Ruder", keels: "Kiel", thrusters: "Querstrahlruder", fins: "Flosse", sonars: "Sonar", seaChests: "Seekasten", windows: "Fenster", intake: "Seewassereinlass", discharge: "Auslass", transducer: "Geber" },
 };
 
@@ -210,14 +235,22 @@ function engineNames(t: typeof EN, engines: EngineAt[]): Map<string, string> {
 
 /**
  * The plan settings' rows for a vessel's gear. A choice, or the button, proposes her gear again from her hull, the
- * inboards on her plan and what is then asked, and hands it to `set`; the rest says what is drawn.
+ * inboards on her plan and what is then asked, and hands it to `set`; the rest says what is drawn. A sonar that is
+ * lowered stays so: where it is, is her plan's to say and no part of what is proposed.
  */
 export function gearFields(building: unknown, spec: VesselSpec, language: string, set: (gear: GearSpec) => void): ModuleField[] {
   const t = language.startsWith("de") ? DE : EN;
   const gear = spec.gear ?? {};
   const engines = enginesOf(building);
   const wants = gearWants(spec.gear);
-  const propose = (change: GearWants = {}) => set(proposeGear({ ...spec, gear: undefined }, engines, { ...wants, ...change }));
+  const propose = (change: GearWants = {}) => {
+    const next = proposeGear({ ...spec, gear: undefined }, engines, { ...wants, ...change });
+    next.sonars?.forEach((s, i) => {
+      const down = gear.sonars?.[i]?.deployed;
+      if (down) s.deployed = down;
+    });
+    set(next);
+  };
   const out: ModuleField[] = [{ kind: "heading", text: t.heading }];
 
   // a drive for each inboard that should have one, by the engine it names; one her hull has no place to drive from has none
@@ -235,12 +268,6 @@ export function gearFields(building: unknown, spec: VesselSpec, language: string
     out.push({ kind: "check", label: t.sonar, value: !!wants.sonar, set: (on) => propose({ sonar: on }) });
   }
   out.push({ kind: "button", label: t.again, onTap: () => propose() });
-
-  const draft = vesselDraft(spec);
-  const lines = [fill(t.drawn, { up: m2(draft.up), part: t.parts[draft.deepest] ?? draft.deepest })];
-  if (draft.stated !== null) lines.push(draft.agrees ? t.agrees : fill(draft.up > draft.stated ? t.deeper : t.shallower, { stated: m2(draft.stated), by: m2(Math.abs(draft.up - draft.stated)) }));
-  if (draft.down > draft.up) lines.push(fill(t.down, { down: m2(draft.down) }));
-  out.push({ kind: "text", text: lines.join(" ") });
 
   const propellers = propellerReport(spec, engines);
   if (propellers.length) out.push({ kind: "text", text: propellers.map((p, i) => fill(p.asks === null ? t.propellerOnly : t.propeller, { n: i + 1, d: mm(p.diameter), hand: t.hands[p.hand], kw: p.kw ?? "", a: mm(p.asks ?? 0) })).join(" ") });
@@ -276,4 +303,47 @@ export function lieFields(building: unknown, spec: VesselSpec, states: Parameter
   if (lie.measured.heel !== null || lie.measured.trim !== null) out.push({ kind: "text", text: lie.expected ? t.depthLoad : t.depthDesign });
   if (float.capsizes) out.push({ kind: "text", text: t.capsizes });
   return out;
+}
+
+/** A plan's vessel's draft, measured once for each way what lowers or tilts of her is found. */
+const drafts = new WeakMap<object, { key: string; draft: Draft }>();
+
+/**
+ * The plan settings' rows for a vessel's draft. Where something of her lowers or tilts: the switch that has her plan
+ * lower her sonar (`set` is given her gear with it so) and the one that has it tilt up the outboards no reading
+ * speaks for (`tilt`); then her draft as that one state has her now, the state itself, and beside them her draft with
+ * everything up, set against the one stated, and with everything down. Where nothing does, her draft as drawn.
+ */
+export function draftFields(building: unknown, spec: VesselSpec, states: Parameters<typeof vesselLowered>[2], language: string, set: (gear: GearSpec) => void, tilt: (up: boolean) => void): ModuleField[] {
+  const all = language.startsWith("de") ? DE : EN;
+  const t = all.herDraft;
+  const lowered = vesselLowered(building, spec, states);
+  const key = JSON.stringify(lowered);
+  let kept = drafts.get(building as object);
+  if (kept?.key !== key) drafts.set(building as object, (kept = { key, draft: vesselDraft(spec, building, lowered) }));
+  const draft = kept.draft;
+  const hung = Object.values(lowered.outboards);
+  const part = (name: string) => all.parts[name === "outboard" && hung.length > 1 ? "outboards" : name] ?? name;
+  const stated = draft.stated === null ? [] : [draft.agrees ? all.agrees : fill(draft.up > draft.stated ? all.deeper : all.shallower, { stated: m2(draft.stated), by: m2(Math.abs(draft.up - draft.stated)) })];
+  const out: ModuleField[] = [{ kind: "heading", text: t.heading }];
+  if (!lowered.sonars.length && !hung.length) return [...out, { kind: "text", text: [fill(all.drawn, { up: m2(draft.up), part: part(draft.deepest) }), ...stated].join(" ") }];
+
+  // one state: her sonar by the one furthest down, her outboards by the one least tilted, which is the one that reaches deepest
+  const said = (texts: string[], share: number) => {
+    const percent = Math.round(share * 100);
+    return fill(texts[percent <= 0 ? 0 : percent >= 100 ? 1 : 2], { share: percent, boards: t.boards[hung.length > 1 ? 1 : 0] });
+  };
+  const things: string[] = [];
+  if (lowered.sonars.length) {
+    const down = Math.max(...lowered.sonars);
+    out.push({ kind: "check", label: t.lowered, value: down > 0, set: (on) => set({ ...spec.gear, sonars: (spec.gear?.sonars ?? []).map(({ deployed: _, ...sonar }) => (on ? { ...sonar, deployed: 1 } : sonar)) }) });
+    things.push(said(t.sonar, down));
+  }
+  if (hung.length) {
+    const least = hung.reduce((a, b) => (b.up < a.up ? b : a));
+    out.push({ kind: "check", label: t.tilted, value: tiltedOn(building), set: tilt });
+    things.push(least.read ? fill(t.measured, { thing: said(t.outboards, least.up) }) : said(t.outboards, least.up));
+  }
+  const lines = [fill(t.now, { now: m2(draft.now), part: part(draft.reaches) }), fill(t.state, { things: things.join(", ") }), fill(t.up, { up: m2(draft.up), part: part(draft.deepest) }), ...stated, fill(t.down, { down: m2(draft.down) })];
+  return [...out, { kind: "text", text: lines.join(" ") }];
 }

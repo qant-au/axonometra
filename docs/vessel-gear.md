@@ -116,9 +116,21 @@ check then says so: the rise is the maker's recommendation, and her hull is not 
 ## Her Draft
 
 The settings give her draft as she is drawn: her deepest point below the waterline her hull is
-drawn to, the part that reaches it, and the same with her sonar down. The draft her owner stated is
-kept beside it. Fitting her gear never changes her hull to meet the stated figure: where the two
-disagree the settings say by how much.
+drawn to, and the part that reaches it. The draft her owner stated is kept beside it. Fitting her
+gear never changes her hull to meet the stated figure: where the two disagree the settings say by
+how much.
+
+Some of her lowers or tilts: a sonar through her bottom, and the outboards on her plan. Then her
+draft is given three ways. With everything up, every sonar raised and every outboard tilted all the
+way: this is the figure set against the draft stated. With everything down. And as she is now:
+an outboard as far up as its tilt reading says, or as her plan's switch has it where it has no
+reading, and a sonar as her plan has it, for no path of her data reports a sonar's position.
+
+An outboard is measured as the marine library draws it, from its maker's outline: down, it reaches
+to the foot of its skeg. It tilts 70° about its bracket's seat (Yamaha's specifications for its
+in-line four outboards: "Degree of Tilt 70°"), and a reading is taken as that share of the whole
+tilt. A sonar is raised or lowered at 12.5 mm a second (Furuno CH-500, Operator's Manual
+OME-13540-F1, 2022: 20 s for 250 mm of travel).
 
 ## Gyro Stabilisers
 

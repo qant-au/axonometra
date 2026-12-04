@@ -115,6 +115,11 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   her data's where `navigation.attitude` measures them, else as her load puts her with masses calculated,
   else she is level. What is in a linked tank lies level with the sea. The house settings say both beside
   each other under "Heel And Trim", and a switch there draws her upright (`settings.upright` on the plan).
+- On a vessel plan what lowers or tilts has one state: a sonar is where her plan has it, and an outboard
+  where its tilt reading has it, or her plan's switch where it has none (`settings.outboards_up`). The 3D
+  view draws both so, a sonar travelling at its maker's rate. The house settings have a "Draft" section
+  with both switches: her draft now, with everything up, against the draft stated, and with everything
+  down. The outboards on her plan now count in her draft; before, it was her hull's and her gear's alone.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

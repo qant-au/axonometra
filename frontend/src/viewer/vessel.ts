@@ -6,13 +6,16 @@
 // And what is fixed to her hull moves with her data (vessel/pose.ts): her propellers turn, her rudders, fins and the
 // drives that steer her are turned, and a thruster's tunnel is lit while it runs. How she lies is her data's where it
 // measures her, else her load's (vessel/load.ts): the water lies across her so, the view is turned until the water is
-// level in the picture and she is the one that heels, and what is in her tanks is cut level with it.
+// level in the picture and she is the one that heels, and what is in her tanks is cut level with it. What lowers or
+// tilts of her is where its one state has it (vessel/draft.ts): a sonar travels there as fast as its maker has it
+// travel, and an outboard with no reading of its tilt is as her plan's switch has it.
 
 import { BoxGeometry, BufferGeometry, CircleGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Quaternion, Uint32BufferAttribute, Vector3, type Camera, type Material, type Object3D } from "three";
 import type { PartBind } from "../live-parts.ts";
 import { loadVessel } from "../load-vessel.ts";
 import type { HassEntity } from "../types.ts";
 import { MARINE, OUTBOARD_TILT, SLOT } from "../vessel/components.ts";
+import type { Lowered } from "../vessel/draft.ts";
 import type { LiveFill, Solid } from "../vessel/live.ts";
 import type { Motion } from "../vessel/pose.ts";
 import { massOn } from "../vessel/mass.ts";
@@ -45,9 +48,11 @@ interface Mover {
   kind: Motion["kind"];
   group: Group;
   axis: Vector3;
-  /** Where it is now and where its reading puts it: turns a second for a spin, an angle for a turn, 1 or 0 for what is lit. */
+  /** Where it is now and where its reading puts it: turns a second for a spin, an angle for a turn, 1 or 0 for what is lit, how far a slide has gone. */
   value: number;
   target: number;
+  /** How fast it goes there at most (a second), where its motion says. */
+  rate?: number;
   /** How far it is turned now (rad). */
   angle: number;
   meshes: { mesh: Mesh; color: number }[];
@@ -65,10 +70,14 @@ export class VesselLayer {
   private states: Record<string, HassEntity> = {};
   private fills: { fill: LiveFill; glass: Mesh; inside: Mesh; share: number | null | undefined }[] = [];
   private tilts: Record<string, [number, number]> = {};
+  /** How far up each outboard is tilted, and whether its reading says so: one that has none is tilted here, as her plan has it. */
+  private tilted: Lowered["outboards"] = {};
+  /** The plan shown: what her plan says of what lowers or tilts is read from it as it is now. */
+  private plan: unknown;
   private share: (st: HassEntity | undefined) => number | null = () => null;
   private movers: Mover[] = [];
-  /** Where her readings put what moves of her gear, and the water's up as she lies by them. */
-  private read: (states: Record<string, HassEntity>) => { pose: Record<string, number>; up: readonly number[] } = () => ({ pose: {}, up: [0, 1, 0] });
+  /** Where her readings put what moves of her gear, the water's up as she lies by them, and how far up her outboards are tilted. */
+  private read: (states: Record<string, HassEntity>) => { pose: Record<string, number>; up: readonly number[]; tilted: Lowered["outboards"] } = () => ({ pose: {}, up: [0, 1, 0], tilted: {} });
   private liquid: (fill: LiveFill, share: number, up: Vector3) => Solid | null = () => null;
   /** The water's up as it is drawn now, and as she lies: the first is eased to the second. */
   private readonly up = new Vector3(0, 1, 0);
@@ -110,7 +119,11 @@ export class VesselLayer {
         f.inside.position.x = ((f.fill.box.w - 4 * INSIDE) * (share - 1)) / 2;
       }
     }
-    const { pose, up } = this.read(states);
+    const { pose, up, tilted } = this.read(states);
+    if (JSON.stringify(tilted) !== JSON.stringify(this.tilted)) {
+      this.tilted = tilted;
+      changed = true;
+    }
     for (const m of this.movers) {
       const target = pose[m.id] ?? 0;
       if (target === m.target) continue;
@@ -126,8 +139,9 @@ export class VesselLayer {
 
   /**
    * One frame, after the engine has posed its live parts. An outboard's tilting parts are turned across her about her
-   * bracket's seat, as far as her reading says of the whole tilt: the engine has no such turn. Her gear is moved
-   * towards where her readings put it, and a propeller that turns is turned on by the time since the last frame.
+   * bracket's seat, as far as her reading says of the whole tilt, or her plan where she has none: the engine has no
+   * such turn. Her gear is moved towards where her readings put it, a sonar no faster than its maker has it travel,
+   * and a propeller that turns is turned on by the time since the last frame.
    * The water is eased to how she lies, what is in her tanks is cut level with it, and the camera is turned to it.
    * While a live part, any of her gear or the water still moves, the next frame is asked for here, about 20 a second
    * and 12 on a slow device: the engine draws none for them by itself. True when the camera was turned another
@@ -145,8 +159,12 @@ export class VesselLayer {
       }
       if (m.value !== m.target) {
         const left = m.target - m.value;
-        m.value = Math.abs(left) < 1e-3 ? m.target : m.value + left * Math.min(1, dt * EASE);
+        m.value = Math.abs(left) < 1e-3 ? m.target : m.value + (m.rate ? Math.sign(left) * Math.min(Math.abs(left), m.rate * dt) : left * Math.min(1, dt * EASE));
         moving = true;
+      }
+      if (m.kind === "slide") {
+        m.group.position.copy(m.axis).multiplyScalar(m.value);
+        continue;
       }
       if (m.kind === "turn") m.angle = m.value;
       else if (m.value) {
@@ -165,11 +183,14 @@ export class VesselLayer {
     if (leaned || this.stale) this.pour();
     this.last = moving ? now : 0;
     for (const [key, l] of live) {
-      const seat = l.bind.slot === SLOT.tilt ? this.tilts[key.slice(0, key.indexOf("|"))] : undefined;
+      const id = key.slice(0, key.indexOf("|"));
+      const seat = l.bind.slot === SLOT.tilt ? this.tilts[id] : undefined;
       if (!seat) continue;
+      // a tilt that is read is the engine's own, eased by it; one that is not is her plan's
+      const plan = this.tilted[id];
       // the parts' own origin is the middle of the item's box: they reach all of its length and its height
       const [x, y] = seat;
-      const a = (-(l.value || 0) * OUTBOARD_TILT * Math.PI) / 180;
+      const a = (-(plan && !plan.read ? plan.up : l.value || 0) * OUTBOARD_TILT * Math.PI) / 180;
       l.mesh.rotation.set(0, 0, a);
       l.mesh.position.x = x - (x * Math.cos(a) - y * Math.sin(a));
       l.mesh.position.y = y - (x * Math.sin(a) + y * Math.cos(a));
@@ -217,8 +238,13 @@ export class VesselLayer {
     }
   }
 
-  /** Show the hull of the plan's vessel (nothing for a building); a changed recipe, a moved weight, a changed link or the switch for how she lies is drawn anew. */
+  /**
+   * Show the hull of the plan's vessel (nothing for a building); a changed recipe, a moved weight, a changed link or
+   * the switch for how she lies is drawn anew. What her plan says of what lowers or tilts is no such change: her
+   * sonar travels to where it now is, and her outboards are tilted as it now has them.
+   */
   async set(building: unknown): Promise<void> {
+    this.plan = building;
     const spec = vesselOf(building);
     this.maxPhi = spec ? UNDER : undefined;
     // with masses on, every item on the decks counts (its default mass when none is entered), so any of them can move her;
@@ -226,12 +252,12 @@ export class VesselLayer {
     const floors = (building as { floors?: { elevation: number; furniture: (Weighted & { id: string; type: string; x: number; z: number; w: number; d: number; h: number; rotation: number; mount_y?: number | null; entity?: string | null; binds?: Record<string, string> | null })[] }[] }).floors ?? [];
     const mass = massOn(building);
     const weighted = floors.flatMap((f) => f.furniture.filter((i) => mass || i.type.startsWith(MARINE)).map((i) => [f.elevation, i.type, i.x, i.z, i.w, i.d, i.h, i.rotation, i.mount_y ?? 0, i.component?.mass ?? null, i.id, i.entity ?? null, i.binds ?? null]));
-    const key = spec ? JSON.stringify([spec, mass, uprightOn(building), weighted]) : "";
-    if (key === this.key) return;
+    const key = spec ? JSON.stringify([spec, mass, uprightOn(building), weighted], (k, v) => (k === "deployed" ? undefined : v)) : "";
+    if (key === this.key) return this.live(this.states);
     this.key = key;
     this.clear();
     if (!spec) return this.redraw();
-    const { vesselScene, shareOf, vesselPose, herData, vesselLie, liquidIn } = await loadVessel();
+    const { vesselScene, shareOf, vesselPose, herData, vesselLie, liquidIn, vesselLowered } = await loadVessel();
     if (this.key !== key) return;
     const scene = vesselScene(building, spec);
     // a piece that moves is drawn in a group at its motion's pivot, and a motion carried by another in that one's group
@@ -244,7 +270,7 @@ export class VesselLayer {
       const group = new Group();
       group.position.set(motion.pivot[0] - from[0], motion.pivot[1] - from[1], motion.pivot[2] - from[2]);
       (carrier?.group ?? this.group).add(group);
-      const made: Mover = { id, kind: motion.kind, group, axis: new Vector3(...motion.axis).normalize(), value: 0, target: 0, angle: 0, meshes: [] };
+      const made: Mover = { id, kind: motion.kind, group, axis: new Vector3(...motion.axis).normalize(), value: 0, target: 0, rate: motion.rate, angle: 0, meshes: [] };
       movers.set(id, made);
       return made;
     };
@@ -267,8 +293,10 @@ export class VesselLayer {
     }
     this.movers = [...movers.values()];
     this.read = (states) => {
-      const data = herData(building, states);
-      return { pose: vesselPose(spec, data), up: vesselLie(scene.float, data, scene.upright).water.up };
+      // her plan as it is now: with the same hull, what it says of her sonar and her outboards may have changed
+      const now = vesselOf(this.plan) ?? spec;
+      const data = herData(this.plan, states);
+      return { pose: vesselPose(now, data), up: vesselLie(scene.float, data, scene.upright).water.up, tilted: vesselLowered(this.plan, now, states).outboards };
     };
     this.liquid = (fill, share, up) => liquidIn({ ...fill.box, w: fill.box.w - 4 * INSIDE, d: fill.box.d - 4 * INSIDE, h: fill.box.h - 4 * INSIDE }, share, [up.x, up.y, up.z]);
     this.share = shareOf;
@@ -291,7 +319,10 @@ export class VesselLayer {
     }
     this.live(this.states);
     // a boat that is opened is drawn as her readings have her: nothing swings there from where her recipe draws it
-    for (const m of this.movers) if (m.kind === "turn") m.group.quaternion.setFromAxisAngle(m.axis, (m.angle = m.value = m.target));
+    for (const m of this.movers) {
+      if (m.kind === "turn") m.group.quaternion.setFromAxisAngle(m.axis, (m.angle = m.value = m.target));
+      else if (m.kind === "slide") m.group.position.copy(m.axis).multiplyScalar((m.value = m.target));
+    }
     const water = new Mesh(new CircleGeometry(length * 1.4, 64), new MeshBasicMaterial({ color: WATER, transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide }));
     // a boat that is opened lies as her readings have her, with no swing there; the circle lies across its own z, turned so that z is the water's up
     this.up.copy(this.lies);
@@ -307,8 +338,9 @@ export class VesselLayer {
   private clear(): void {
     this.fills = [];
     this.tilts = {};
+    this.tilted = {};
     this.movers = [];
-    this.read = () => ({ pose: {}, up: [0, 1, 0] });
+    this.read = () => ({ pose: {}, up: [0, 1, 0], tilted: {} });
     this.water = null;
     this.up.copy(this.lies.copy(UP));
     for (const o of [...this.group.children]) {
