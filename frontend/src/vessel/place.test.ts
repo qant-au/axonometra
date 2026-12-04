@@ -279,6 +279,18 @@ test("a pair named port and starboard stands each on its side, the one the other
   const [cp, cs] = [cat.on.get("tanks.freshWater.port")!, cat.on.get("tanks.freshWater.starboard")!];
   assert.deepEqual([cs.x, cs.z], [cp.x, -cp.z]);
   assert.ok(cp.z < -1, "in her port hull");
+  // a boat with two pairs and two tanks alone: each pair stands abreast, and the rest balance them along her
+  const two = vesselPlan({ ...vesselDefaults("fin-keel-sloop"), length: 16, beam: 4.8, draft: 2.3, engines: 0 });
+  const pairs = details({ tanks: [tank("fuel", "port", 0.38), tank("fuel", "starboard", 0.38), tank("freshWater", "port", 0.3), tank("freshWater", "starboard", 0.3), tank("wasteWater", "grey", 0.15), tank("blackWater", "black", 0.09)] });
+  const placed = placeItems(two, two.vessel, chooseItems(pairs, two.vessel, designFloat(two.vessel).volume));
+  assert.deepEqual(placed.left, []);
+  const stood = new Map(placed.added.map((a) => [a.thing, a.item]));
+  for (const fluid of ["fuel", "freshWater"]) {
+    const [p, sb] = [stood.get(`tanks.${fluid}.port`)!, stood.get(`tanks.${fluid}.starboard`)!];
+    assert.deepEqual([sb.x, sb.z, sb.w, sb.d, sb.h, sb.mount_y], [p.x, -p.z, p.w, p.d, p.h, p.mount_y], `${fluid}: the pair stands abreast`);
+    assert.ok(p.z < 0);
+  }
+  assert.deepEqual(vesselCheck(landed(two, placed), two.vessel), []);
   const open = at("open");
   const fuel = open.on.get("tanks.fuel.main")!;
   assert.ok(Math.abs(fuel.x - designFloat(open.spec).lcb) < designFloat(open.spec).lwl / 40 && fuel.z === 0);

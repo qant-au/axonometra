@@ -144,8 +144,10 @@ export function chooseItems(details: VesselDetails, spec: VesselSpec, displaced:
 // low as her bottom lets it and wholly under her sole, a tank whose key says port or starboard wholly on that side.
 // Her tanks are kept about her centre of buoyancy, since what is in a tank comes and goes and the rest of her load
 // does not: the largest first, each to the side of that centre that brings their weight, full, back towards it, and
-// no further from it than it must go. One of a pair goes as near its hull's centre line as it stands, and the other
-// balances it. A tank's box holds what her data says and
+// no further from it than it must go. Two tanks of one kind and one size, the one's key saying port and the other's
+// starboard, are a pair: the first goes as near its hull's centre line as it stands, where the weight of both is
+// best, and the second abreast it, its mirror in her centre line, or where it stands if not there. A tank's box
+// holds what her data says and
 // is never made smaller to fit: it is tried flatter, taller and narrower at that volume, and one that stands nowhere
 // is left off and named. A generator and a battery stand clear of all those, as near her engines as they stand, under
 // her sole or else on it. The order of all this, and the shapes a tank is tried in, are the planner's own.
@@ -250,7 +252,7 @@ export function placeItems(building: unknown, spec: VesselSpec, chosen: readonly
    * `more`, the one that costs least. A thing whose key says a side is tried on that side only: in the hull on that
    * side of a boat with several, wholly to that side of the centre line of a boat with one.
    */
-  const find = (c: Chosen, sizes: Size[], levels: Floor[], cost: (spot: Spot, size: Size) => number, more: Spot[] = []): { floor: Floor; item: Furniture } | null => {
+  const find = (c: Chosen, sizes: readonly Size[], levels: Floor[], cost: (spot: Spot, size: Size) => number, more: Spot[] = []): { floor: Floor; item: Furniture } | null => {
     const said = sideSaid(c.thing);
     for (const floor of levels)
       for (const size of sizes) {
@@ -308,22 +310,45 @@ export function placeItems(building: unknown, spec: VesselSpec, chosen: readonly
   for (const f of stage) for (const it of f.furniture) if (recordOf(it.type)?.kind === "tank") weigh(it);
   const volume = (c: Chosen) => c.volume ?? TANK_SIZE[0] * TANK_SIZE[1] * TANK_SIZE[2];
   const tanks = chosen.filter((c) => c.kind === "tank").sort((a, b) => volume(b) - volume(a));
+  // a pair: two tanks of one kind and one size, the one's key saying port and the other's starboard
+  const mate = new Map<Chosen, Chosen>();
+  for (const c of tanks) {
+    const other = mate.has(c) ? undefined : tanks.find((o) => !mate.has(o) && o.item === c.item && volume(o) === volume(c) && sideSaid(o.thing) * sideSaid(c.thing) < 0);
+    if (other) mate.set(c, other).set(other, c);
+  }
+  const stood = new Map<Chosen, Furniture>();
   for (const c of tanks) {
     const said = sideSaid(c.thing);
+    // the second of a pair stands abreast the first, its mirror in her centre line, where that stands; the first
+    // is placed for the weight of both
+    const first = stood.get(mate.get(c)!);
+    const pair = mate.has(c) && !first ? 2 : 1;
+    const hull = shells.length > 1 ? shells.findIndex((shell) => Math.sign(shell.center) === said) : 0;
+    const mirror: Spot[] = first ? [{ x: first.x, z: mm(-first.z), hull, side: shells.length > 1 ? Math.sign(-first.z - shells[hull].center) : said }] : [];
+    const shapes = tankShapes(volume(c));
     const found = land(
       c,
-      find(c, tankShapes(volume(c)), [bilge], (s, [w, d, h]) => {
-        const mass = componentMass({ type: MARINE + c.item, w, d, h }) ?? 0;
-        // how far off balance it leaves them and how far from her centre of buoyancy it is, which together are least
-        // on the side that brings their weight back and no further out than brings it back; of equals the nearest
-        const [dx, dz] = [mass * (s.x - lcb), mass * s.z];
-        const along = (Math.abs(alongHer + dx) + Math.abs(dx)) / lwl;
-        // one of a pair is balanced by the other: it goes as near its own hull's centre line as it stands
-        const across = (said ? mass * Math.abs(s.z - (shells.length > 1 ? shells[s.hull].center : 0)) : Math.abs(acrossHer + dz) + Math.abs(dz)) / bwl;
-        return along + across + 1e-6 * (Math.abs(dx) / lwl + Math.abs(dz) / bwl);
-      }),
+      find(
+        c,
+        first ? [[first.w, first.d, first.h!], ...shapes] : shapes,
+        [bilge],
+        (s, [w, d, h]) => {
+          if (s === mirror[0] && w === first?.w && d === first.d) return -1;
+          const mass = pair * (componentMass({ type: MARINE + c.item, w, d, h }) ?? 0);
+          // how far off balance it leaves them and how far from her centre of buoyancy it is, which together are least
+          // on the side that brings their weight back and no further out than brings it back; of equals the nearest
+          const [dx, dz] = [mass * (s.x - lcb), mass * s.z];
+          const along = (Math.abs(alongHer + dx) + Math.abs(dx)) / lwl;
+          // one of a pair is balanced by the other: it goes as near its own hull's centre line as it stands
+          const across = (said ? mass * Math.abs(s.z - (shells.length > 1 ? shells[s.hull].center : 0)) : Math.abs(acrossHer + dz) + Math.abs(dz)) / bwl;
+          return along + across + 1e-6 * (Math.abs(dx) / lwl + Math.abs(dz) / bwl);
+        },
+        mirror,
+      ),
     );
-    if (found) weigh(found.item);
+    if (!found) continue;
+    weigh(found.item);
+    stood.set(c, found.item);
   }
 
   // generators and batteries, as near her engines as they stand: under her sole, else on it

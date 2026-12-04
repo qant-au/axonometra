@@ -140,6 +140,21 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   Signal K path, with the units, names and alert zones from the server's metadata. It retries a dropped
   connection, marking the last values stale meanwhile, and `scope(paths)` changes what it follows.
   `vesselStore()` is the same state for a source of your own.
+- "Read Her Data" in the plan settings of a vessel plan, where the host has a boat's data: what her data
+  says she carries is put on her plan. A report comes first: her measures beside her plan's hull, the
+  spaces her data names, what is on her plan already, what is to be added and where, each choice made
+  for want of a figure, and what is left off. Applying it is one change: each tank, engine, generator
+  and battery as an item of the marine library, linked to its readings, standing where the placement
+  check has nothing to say; and her gear proposed again with the thrusters and stabiliser fins her data
+  has. Read again it adds nothing twice.
+- A tank read from her data is the library's tank for what it holds, its box the size of its capacity.
+  A capacity is cubic metres unless its metadata names litres or gallons; one with no unit that is larger
+  than all her hull displaces is read as litres; a gallon that does not say which is the US gallon, with
+  the imperial gallon offered in the report.
+- `SignalSource` takes `details()`, what the source's boat says of herself as a `VesselDetails`;
+  `vesselSignals(boat)` gives it. The host answers `axonometra/vessel/details` from it, and refuses the
+  call where the source has none.
+- An engine whose kind is not stated is taken for an inboard. It was taken for an outboard.
 
 ## [0.8.0] - 2026-10-30
 

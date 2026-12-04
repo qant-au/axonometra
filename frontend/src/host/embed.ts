@@ -17,6 +17,7 @@ export { signalK, streamUrl } from "./signalk.ts";
 export { NOTIFICATIONS_ID, runningId, signalId, vesselSignals, type StandingNotification } from "./vessel-signals.ts";
 export { matchPath, vesselStore, zoneOf } from "../vessel/state.ts";
 export type { HostOptions, PlanStore, SavedPlan, SavedPlans, SignalSource } from "./types.ts";
+export type { VesselDetails } from "../wizard/details.ts";
 export type { SignalKOptions, SignalKPath, SignalKSocket, SignalKStatus, SignalKVessel } from "./signalk.ts";
 export type { AlarmState, PathMeta, PathState, SignalKDelta, VesselState, VesselStore, Zone } from "../vessel/state.ts";
 

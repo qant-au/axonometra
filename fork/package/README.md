@@ -256,6 +256,33 @@ generator no group of its own, so the match is the planner's reading of their ke
 A link already made is kept, and its item's other slots take the same thing's readings. An item her data
 has nothing for is listed as such and left alone.
 
+### Her Data Read Into Her Plan
+
+Where the host's signal source has a boat's data behind it, the plan settings (House) have "Read Her
+Data". It opens a report before anything changes: her measures as her data gives them beside her plan's
+hull, the spaces her data names, what of hers is on her plan already, what is to be added and on which
+level, each choice made where her data does not settle it, and what is left off. "Add To Her Plan" then
+makes one change:
+
+- Each tank, engine, generator and battery her data has and her plan has not becomes an item of the
+  library, linked to its readings. A tank's box holds its capacity. An engine, a generator or a battery
+  is the nearest to its stated figure, and with none the smallest of its kind.
+- Each stands where the placement check has nothing to say: outboards on her transom's mounts, inboards
+  where the wizard beds them, tanks under her sole and about her centre of buoyancy with a port and
+  starboard pair abreast, generators and batteries near her engines. What has no place is left off and
+  named.
+- Her gear is proposed again, with a bow thruster, both thrusters or stabiliser fins where her data has
+  them and she has not.
+
+Read again, it adds nothing twice: a thing is on her plan already where an item is linked to it or an
+earlier reading added it. Her hull is not changed to her data's measures.
+
+`vesselSignals(boat)` answers for her data by itself. A signal source of your own offers the same by
+giving `details()`, which returns a `VesselDetails`: her measures and her tanks, engines, generators,
+batteries, thrusters, stabilisers and spaces, each with the path it is read from. With no `details`,
+"Read Her Data" is not shown. The units, the choices and the order of placing are in
+[A Boat's Live Data](https://github.com/qant-au/axonometra/blob/main/docs/vessel-live.md).
+
 ### Her Readings In 3D
 
 The library has a module, which puts her readings over her items in the 3D view. A module is code the
