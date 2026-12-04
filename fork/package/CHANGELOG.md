@@ -105,6 +105,12 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   and her notifications that stand are one signal, `sensor.sk_notifications` (`NOTIFICATIONS_ID`), with the
   list in its attributes.
 - From under a vessel's hull the cards over her items are not shown, where they would show their backs.
+- On a vessel plan what is fixed to her hull moves with her data in 3D. A propeller turns with the
+  revolutions of the engine its drive names, by its hand: ahead in forward gear, astern in reverse, not at
+  all in neutral. Her rudders are turned to `steering.rudderAngle` about their stocks. A pod, a sterndrive's
+  leg and a waterjet's nozzle take their own `drive.thrustAngle`, else they follow her rudder angle as far
+  as their maker lets them steer. A fin with travel is turned against her roll, and a thruster's tunnel is
+  lit while it runs. A part with no reading behind it stays as her recipe draws it.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

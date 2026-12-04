@@ -1299,6 +1299,8 @@ export class Fp3dView3d extends LitElement {
     const b = this.conditioned();
     if (!v || !b || !this.hass) return;
     const hass = this.hass;
+    // Axonometra: a vessel's own parts take her data with every change of it, watched here or not (viewer/vessel.ts)
+    v.vessel.live(hass.states);
     if (force || !this.openingLinks || this.linkedRegistry !== hass.entities) {
       this.openingLinks = openingEntities(hass, b.floors);
       this.furnitureLinks = furnitureEntities(hass, b.floors);

@@ -309,6 +309,27 @@ where it is drawn. Every size and clearance is a maker's or a published rule's, 
 its source in [A Boat's Gear](https://github.com/qant-au/axonometra/blob/main/docs/vessel-gear.md), with
 what is not drawn and not checked. A proposal is a starting point for a drawing, not a design.
 
+### Her Gear With Her Data
+
+In 3D what is fixed to her hull moves with her Signal K data, read through `vesselSignals`:
+
+| Part | Reads | How It Moves |
+|---|---|---|
+| Propeller | `propulsion.<id>.revolutions` and `.transmission.gear`, of the engine its drive names | Turns by its hand: ahead in forward gear or where her data has no gear, astern in reverse, not at all in neutral or at fault |
+| Rudder | `steering.rudderAngle` | Turned to that angle about its stock |
+| Pod, sterndrive's leg, waterjet's nozzle | `propulsion.<id>.drive.thrustAngle`, else `steering.rudderAngle` | Its own angle where her data has one; else her rudder angle, as far as its maker lets it steer (a pod 30°, a leg 28°, a nozzle 27°) |
+| Fin with travel | `navigation.attitude.roll` | Turned against her roll, degree for degree inside its travel |
+| Thruster's tunnel | `propulsion.<id>`, where the key says "thruster" | Lit while it runs |
+
+A propeller is drawn turning a thirtieth as fast as its engine, and never faster than one turn a second, so
+that which way it turns can be seen. A drive that follows her rudder angle and a fin that is turned against
+her roll are shown and not measured: her data reports neither angle. Which way a thruster pushes is not in
+her data and is not drawn.
+
+A propeller needs its engine linked on her plan, which is how the planner knows which engine of her data
+it is. The rest read her data by its paths, linked or not. A part with no reading behind it stays as her
+recipe draws it, and one whose reading is lost goes back there.
+
 ## Versions
 
 Pre-1.0. Releases step the patch number (0.8.1, 0.8.2 and so on) until 1.0.0; anything that changes how a

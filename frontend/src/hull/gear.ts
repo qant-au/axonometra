@@ -193,6 +193,8 @@ export type GearKind = "keel" | "propeller" | "shaft" | "strut" | "gearbox" | "p
 export interface Drawn {
   kind: GearKind;
   geometry: PartGeometry;
+  /** A piece of a propeller: which of its part's propellers it is of, counted in the order of their hubs. */
+  propeller?: number;
 }
 
 /** A drawn piece and the recipe's part it belongs to: the list it is in, and where in that list. */
@@ -247,12 +249,17 @@ export function propellerGeometry(hub: Vec3, p: PropellerSpec): PartGeometry[] {
 /**
  * The propellers on one axis. Two there turn opposite ways, the forward one left-handed and the after one right-handed
  * (MerCruiser, installation manual 90-861180990, 1999: "Bravo Three - Front propeller on drive unit is always LH
- * Rotation and rear propeller is always RH Rotation").
+ * Rotation and rear propeller is always RH Rotation"). Each one's hand, in the order of their hubs.
  */
-function propellers(hubs: Vec3[], p: PropellerSpec): Drawn[] {
+export function hands(hubs: Vec3[], p: PropellerSpec): ("left" | "right")[] {
   const fore = Math.max(...hubs.map((hub) => hub[0]));
+  return hubs.map((hub) => (hubs.length < 2 ? (p.hand ?? "right") : hub[0] === fore ? "left" : "right"));
+}
+
+function propellers(hubs: Vec3[], p: PropellerSpec): Drawn[] {
   const { hand: _, ...plain } = p;
-  return hubs.flatMap((hub) => propellerGeometry(hub, hubs.length < 2 ? p : hub[0] === fore ? { ...plain, hand: "left" } : plain).map((geometry): Drawn => ({ kind: "propeller", geometry })));
+  const hand = hands(hubs, p);
+  return hubs.flatMap((hub, k) => propellerGeometry(hub, hand[k] === "left" ? { ...plain, hand: "left" } : plain).map((geometry): Drawn => ({ kind: "propeller", geometry, propeller: k })));
 }
 
 /** The point on a shaft's line a distance forward of its propeller's hub. */
@@ -267,7 +274,7 @@ export function shaftPoint(s: ShaftSpec, forward: number): Vec3 {
 export function shaftGeometry(body: HullBody, s: ShaftSpec): Drawn[] {
   const r = s.diameter / 2;
   const out: Drawn[] = [{ kind: "shaft", geometry: tubeGeometry({ path: [shaftPoint(s, -BOSS_LENGTH * s.propeller.diameter * 0.4), shaftPoint(s, s.length)], radius: [r, r] }, 12) }];
-  for (const g of propellerGeometry(s.hub, s.propeller)) out.push({ kind: "propeller", geometry: pitched(g, s.hub, s.angle) });
+  for (const g of propellerGeometry(s.hub, s.propeller)) out.push({ kind: "propeller", geometry: pitched(g, s.hub, s.angle), propeller: 0 });
   // the strut's bearing is a boss length ahead of the hub
   const bearing = shaftPoint(s, BOSS_LENGTH * s.propeller.diameter);
   const above = bottomPoint(body, bearing[0], bearing[2] - body.center);
@@ -368,6 +375,11 @@ export function jetDeadrise(body: HullBody, j: JetSpec): number | null {
   return low === undefined || high === undefined ? null : (Math.atan2(high - low, outer - inner) * 180) / Math.PI;
 }
 
+/** Where a waterjet's nozzle turns to steer her: on its mainshaft's line, where the nozzle begins aft of its housing. */
+export function jetTurn(j: JetSpec): Vec3 {
+  return [j.at[0] - JET.nozzle * j.aft, j.at[1], j.at[2]];
+}
+
 /**
  * A waterjet's parts: the intake block standing on her bottom up to the mainshaft's line, the pump on that line from
  * its coupling to her transom, and outside her the housing, the nozzle and the reverse bucket raised over it. None
@@ -379,7 +391,7 @@ export function jetGeometry(body: HullBody, j: JetSpec): Drawn[] {
   const [x, y, z] = j.at;
   const d = j.impeller;
   const top = Math.max(y, ...foot.map((p) => p[1] + 0.01));
-  const turn = x - JET.nozzle * j.aft;
+  const turn = jetTurn(j)[0];
   return [
     { kind: "jet", geometry: { rings: [foot, foot.map(([px, , pz]): Vec3 => [px, top, pz])] } },
     { kind: "jet", geometry: tubeGeometry({ path: [[x, y, z], [x + j.coupling, y, z]], radius: [JET.pump * d, JET.pump * d] }, 12) },

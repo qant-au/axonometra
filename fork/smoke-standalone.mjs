@@ -536,6 +536,39 @@ try {
     await page.screenshot({ path: join(shots, "standalone-smoke-marine-readings.png") });
     stream.send(delta(15, { "notifications.propulsion.port.coolantTemperature": note("normal", "Port engine coolant temperature high"), "notifications.tanks.fuel.0.currentLevel": note("normal", "Fuel low") }));
     await sees({ cards: ["propulsion.port | Running | 1,200 rpm | ", "tanks.fuel.0 |  | 55 % | "], banners: [] }, "with both notifications cleared");
+
+    // what is fixed to her hull moves with her data (frontend/src/vessel/pose.ts): her port propeller, which is
+    // left-handed, turns with its engine at 1,200 revolutions a minute and goes on turning with nothing else moving;
+    // her starboard one, whose engine is linked to nothing, is still; her rudders are turned to her helm, which no
+    // item is linked to; her bow thruster's tunnel is lit while it runs; in neutral her propeller stops.
+    const gear = () =>
+      page.evaluate(() => {
+        const r = (v) => Math.round(v * 1000) / 1000;
+        const layer = window.axonometra.element.shadowRoot.querySelector("axonometra-view3d").viewer.vessel;
+        return Object.fromEntries(layer.movers.map((m) => [m.id, m.kind === "lit" ? m.meshes[0].mesh.material.color.getHexString() : m.kind === "spin" ? [r(m.value), r(m.angle)] : r(m.angle)]));
+      });
+    const gearIs = async (want, when) => {
+      const fits = (got) => Object.entries(want).every(([id, v]) => JSON.stringify(Array.isArray(got[id]) ? got[id][0] : got[id]) === JSON.stringify(v));
+      let got = await gear();
+      for (let i = 0; i < 40 && !fits(got); i++) {
+        await new Promise((ok) => setTimeout(ok, 200));
+        got = await gear();
+      }
+      if (!fits(got)) failures.push(`${when}, her gear is ${JSON.stringify(got)}`);
+      return got;
+    };
+    const STILL = { "shafts.1.0": 0 };
+    await gearIs({ "shafts.0.0": -0.667, ...STILL, "rudders.0": 0, "rudders.1": 0, "thrusters.0": "a7b0bd" }, "with her port engine at 1,200 revolutions a minute");
+    stream.send(delta(18, { "steering.rudderAngle": 0.3, "propulsion.bowThruster.state": "started" }));
+    const first = await gearIs({ "shafts.0.0": -0.667, ...STILL, "rudders.0": 0.3, "rudders.1": 0.3, "thrusters.0": "3dff8a" }, "with her helm to starboard and her bow thruster running");
+    await new Promise((ok) => setTimeout(ok, 700));
+    const then = await gear();
+    if (first["shafts.0.0"][1] === then["shafts.0.0"][1]) failures.push(`her port propeller does not go on turning: ${JSON.stringify(then)}`);
+    if (then["shafts.1.0"][1] !== 0) failures.push(`her starboard propeller, whose engine is linked to nothing, has turned: ${JSON.stringify(then)}`);
+    stream.send(delta(21, { "propulsion.port.transmission.gear": "Neutral", "steering.rudderAngle": -0.2, "propulsion.bowThruster.state": "stopped" }));
+    const stopped = await gearIs({ "shafts.0.0": 0, ...STILL, "rudders.0": -0.2, "rudders.1": -0.2, "thrusters.0": "a7b0bd" }, "in neutral, with her helm to port and her thruster stopped");
+    await new Promise((ok) => setTimeout(ok, 500));
+    if ((await gear())["shafts.0.0"][1] !== stopped["shafts.0.0"][1]) failures.push("her port propeller turns on in neutral");
   } finally {
     stream.close();
   }
@@ -548,4 +581,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, and shows her readings and her notifications over her items (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, and moves her propellers, her rudders and her thruster with her data (${shots}/standalone-smoke*.png)`);

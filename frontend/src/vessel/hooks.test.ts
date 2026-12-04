@@ -8,7 +8,7 @@ const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
 
 test("the 3D view draws a vessel plan's hull, and the build makes its bundle", () => {
   const viewer = read("../viewer/viewer3d.ts");
-  for (const hook of ['import { VesselLayer } from "./vessel.ts";', "private readonly vessel = new VesselLayer(", "void this.vessel.set(building);", "this.vessel.dispose();"]) assert.ok(viewer.includes(hook), `viewer3d.ts: ${hook}`);
+  for (const hook of ['import { VesselLayer } from "./vessel.ts";', "  readonly vessel = new VesselLayer(", "void this.vessel.set(building);", "this.vessel.dispose();"]) assert.ok(viewer.includes(hook), `viewer3d.ts: ${hook}`);
   const build = read("../../build.mjs");
   for (const hook of ['entryPoints: ["src/vessel/entry.ts"]', "viewerConfig.define.__FP3D_VESSEL_HASH__ = ", '"axonometra-vessel.js": ']) assert.ok(build.includes(hook), `build.mjs: ${hook}`);
 });
@@ -29,11 +29,11 @@ test("the 3D view shows no card over a vessel's item from under her", () => {
   );
 });
 
-test("the 3D view hands a vessel plan's layer the live states, and steps it after its own live parts", () => {
+test("the 3D view hands a vessel plan's layer the host's states with every change, and steps it after its own live parts", () => {
   const viewer = read("../viewer/viewer3d.ts");
-  const states = "  setLiveStates(states: Record<string, HassEntity>, own: (furnitureId: string) => string | null): void {\n    this.vessel.live(states);\n";
-  assert.ok(viewer.includes(states), "viewer3d.ts: the states reach the layer first, whatever the plan's own live parts are");
-  const step = "    const liveMoving = this.stepLive(now);\n    this.vessel.step(this.packLive, liveMoving, this.lowQuality);\n";
+  const states = "    const hass = this.hass;\n    // Axonometra: a vessel's own parts take her data with every change of it, watched here or not (viewer/vessel.ts)\n    v.vessel.live(hass.states);\n    if (force || !this.openingLinks || this.linkedRegistry !== hass.entities) {\n";
+  assert.ok(read("../components/view3d.ts").includes(states), "view3d.ts: the states reach the layer before the view asks whether anything it watches has changed");
+  const step = "    const liveMoving = this.stepLive(now);\n    this.vessel.step(this.packLive, liveMoving, this.lowQuality, now);\n";
   assert.ok(viewer.includes(step), "viewer3d.ts: the layer poses what is its own after the engine has posed its parts, in the same frame");
 });
 

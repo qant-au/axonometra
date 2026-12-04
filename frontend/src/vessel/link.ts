@@ -36,7 +36,8 @@ type States = Record<string, Pick<HassEntity, "attributes"> | undefined>;
 /** What of her data an item can be linked to: a tank with a level, what says whether it runs, a battery with its charge or its current. */
 const THING = /^(?:(tanks\.[^.]+\.[^.]+)\.currentLevel|(propulsion\.[^.]+)|(electrical\.batteries\.[^.]+)\.(?:capacity\.stateOfCharge|current))$/;
 
-const words = (thing: string): string[] =>
+/** The words of a thing's own key: "bowThruster" is bow and thruster, "engine_port" engine and port. */
+export const words = (thing: string): string[] =>
   thing
     .slice(thing.lastIndexOf(".") + 1)
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")

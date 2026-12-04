@@ -1,14 +1,16 @@
 // Axonometra: a vessel's hull as meshes for the planner's 3D view, in plan coordinates (x along the plan, y up from the
 // waterline, z down the plan), which are the hull's own: the hull's x runs from the stern forward, its z to starboard.
 
-import { gearParts, type GearKind } from "../hull/gear.ts";
+import { gearParts, type GearKind, type GearSpec } from "../hull/gear.ts";
 import { bodyMesh, ringsMesh, tubeGeometry } from "../hull/mesh.ts";
 import { axes, hullMiddle } from "../hull/stability.ts";
 import { bulbGeometry, foilGeometry, type Vec3 } from "../hull/parts.ts";
 import { ribTube } from "../hull/tube.ts";
 import { bearerMeshes } from "./bearers.ts";
+import { ownRudder } from "./gear-check.ts";
 import { vesselLive, type VesselLive } from "./live.ts";
 import { vesselFloat } from "./load.ts";
+import { motionOf, vesselMotions, type Motion } from "./pose.ts";
 import { across, vesselShells } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
@@ -20,6 +22,10 @@ export interface VesselMesh {
   color: number;
   /** Drawn see-through, so the decks inside show (the outside of the hull). */
   see?: boolean;
+  /** A piece of her gear: the recipe's part it is of, by the list it is in and its place there. */
+  part?: { group: keyof GearSpec; index: number };
+  /** How it moves with her data, by the motion's name in the scene (pose.ts); without one it stays where it is drawn. */
+  motion?: string;
 }
 
 const OUTSIDE = 0x9fb3c8;
@@ -42,10 +48,14 @@ export function vesselMeshes(spec: VesselSpec): VesselMesh[] {
   shells.forEach(({ open, center }, k) => {
     for (const p of open.pieces) if (p.name !== "sole") out.push({ name: p.name, ...across(p.mesh, center), color: p.name === "skin" ? OUTSIDE : PLATE, ...(p.name === "skin" ? { see: true } : {}) });
     out.push({ name: "inside", ...across(bodyMesh(open.inner, 32, open.deck, false), center), color: PLATE });
-    for (const g of spec.gear ? gearParts(open.body, spec.gear, k) : []) out.push({ name: g.kind, ...across(ringsMesh(g.geometry), center), color: GEAR[g.kind] ?? PLATE });
+    for (const g of spec.gear ? gearParts(open.body, spec.gear, k) : []) {
+      const motion = motionOf(g);
+      out.push({ name: g.kind, ...across(ringsMesh(g.geometry), center), color: GEAR[g.kind] ?? PLATE, part: { group: g.group, index: g.index }, ...(motion ? { motion } : {}) });
+    }
   });
   if (spec.tube) out.push({ name: "tube", ...ringsMesh(tubeGeometry(ribTube(shells[0].open.body, spec.tube))), color: TUBE });
-  for (const f of spec.foils ?? []) out.push({ name: "foil", ...ringsMesh(foilGeometry(f)), color: PLATE });
+  const rudder = ownRudder(spec);
+  (spec.foils ?? []).forEach((f, i) => out.push({ name: "foil", ...ringsMesh(foilGeometry(f)), color: PLATE, ...(f === rudder ? { motion: `foils.${i}` } : {}) }));
   for (const b of spec.bulbs ?? []) out.push({ name: "bulb", ...ringsMesh(bulbGeometry(b)), color: PLATE });
   return out;
 }
@@ -66,6 +76,8 @@ export interface VesselScene {
   water: { point: Vec3; up: Vec3 } | null;
   /** What is drawn from her items' readings (live.ts). */
   live: VesselLive;
+  /** How the pieces of her gear that move do so, by the name a mesh gives (pose.ts). */
+  motions: Record<string, Motion>;
 }
 
 /**
@@ -78,5 +90,5 @@ export function vesselScene(building: unknown, spec: VesselSpec): VesselScene {
   const f = vesselFloat(building, spec);
   for (const p of f.placed) meshes.push({ name: p.name, ...box(p.at, p.size), color: COMPONENT });
   const { up } = axes(f.attitude.heel, f.attitude.trim);
-  return { meshes, water: { point: [hullMiddle(f.hull), f.attitude.level, 0], up }, live: vesselLive(building) };
+  return { meshes, water: { point: [hullMiddle(f.hull), f.attitude.level, 0], up }, live: vesselLive(building), motions: vesselMotions(spec) };
 }
