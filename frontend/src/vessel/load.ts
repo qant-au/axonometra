@@ -2,14 +2,16 @@
 // their mounts or at their points) and every item on her decks (its own mass, else its type's default), summed into a
 // load; the hull floats with it, and the answer says how she sits and whether she drains herself. Only while the plan
 // calculates masses (mass.ts): with it off she sits at her design waterline, level, and nothing is weighed.
+// How she is drawn to lie is said here too: as her data measures her, else as her load puts her, else level.
 
 import type { Floor, Furniture } from "../model.ts";
 import { combine, type Weight } from "../hull/loads.ts";
 import { drains, openBodies, shellWeights } from "../hull/open.ts";
 import type { Vec3 } from "../hull/parts.ts";
-import { float, restingHeel, type Attitude, type Load } from "../hull/stability.ts";
+import { axes, float, hullMiddle, restingHeel, type Attitude, type Load } from "../hull/stability.ts";
 import type { Hull } from "../hull/types.ts";
 import { itemMass, massOn } from "./mass.ts";
+import type { HerData } from "./pose.ts";
 import { vesselMounts, vesselShells } from "./shell.ts";
 import type { VesselSpec, Weighted } from "./spec.ts";
 
@@ -83,4 +85,45 @@ export function vesselFloat(building: unknown, spec: VesselSpec, mass = massOn(b
   const rest = restingHeel(hull, load);
   const attitude = (rest ?? float(hull, load, 0)).attitude;
   return { mass, hull, load, attitude, drains: shells.length === 1 ? drains(shells[0].open, attitude) : null, capsizes: !rest, weights, placed, unplaced };
+}
+
+/** Where her heel or her trim is taken from: her data's measured attitude, her load, or neither, and then she is level. */
+export type LieFrom = "measured" | "load" | "level";
+
+/** How a vessel is drawn to lie. */
+export interface VesselLie {
+  /** Her heel and trim as drawn (as an attitude's are), and the water's height at the middle of her length. */
+  attitude: Attitude;
+  from: { heel: LieFrom; trim: LieFrom };
+  /** As her data measures her (rad, as an attitude's are: heel to starboard and trim by the bow above nothing); null without a reading. */
+  measured: { heel: number | null; trim: number | null };
+  /** As her load puts her; null while masses are not calculated. */
+  expected: Attitude | null;
+  /** The water as she is drawn: a point on it and its up, in the hull's frame. */
+  water: { point: Vec3; up: Vec3 };
+}
+
+/** As far over as she is drawn (rad): 60°, which is as far as her resting heel is looked for (stability.ts). */
+const MOST = Math.PI / 3;
+
+/**
+ * How she is drawn to lie. Her heel and her trim are each her data's where it has them: `navigation.attitude.roll`
+ * (Signal K: rad, above nothing with a list to starboard) and `navigation.attitude.pitch` (above nothing with her bow
+ * up, so her trim is the other way round). Else each is as her load puts her, and with masses off she is level.
+ * Her data does not say how deep she floats: the water passes through the middle of her length at the height her
+ * load puts it, or at her design waterline. With `upright` she is drawn level whatever is read.
+ */
+export function vesselLie(f: VesselFloat, data: Pick<HerData, "read"> | null, upright = false): VesselLie {
+  const read = (part: string): number | null => {
+    const v = data?.read(`navigation.attitude.${part}`);
+    return typeof v === "number" ? Math.max(-MOST, Math.min(MOST, v)) : null;
+  };
+  const pitch = read("pitch");
+  const measured = { heel: read("roll"), trim: pitch === null ? null : 0 - pitch };
+  const expected = f.mass ? f.attitude : null;
+  const from = (m: number | null): LieFrom => (upright ? "level" : m !== null ? "measured" : expected ? "load" : "level");
+  const heel = upright ? 0 : (measured.heel ?? expected?.heel ?? 0);
+  const trim = upright ? 0 : (measured.trim ?? expected?.trim ?? 0);
+  const attitude = { heel, trim, level: expected?.level ?? DESIGN.level };
+  return { attitude, from: { heel: from(measured.heel), trim: from(measured.trim) }, measured, expected, water: { point: [hullMiddle(f.hull), attitude.level, 0], up: axes(heel, trim).up } };
 }

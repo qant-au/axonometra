@@ -3,16 +3,15 @@
 
 import { gearParts, type GearKind, type GearSpec } from "../hull/gear.ts";
 import { bodyMesh, ringsMesh, tubeGeometry } from "../hull/mesh.ts";
-import { axes, hullMiddle } from "../hull/stability.ts";
 import { bulbGeometry, foilGeometry, type Vec3 } from "../hull/parts.ts";
 import { ribTube } from "../hull/tube.ts";
 import { bearerMeshes } from "./bearers.ts";
 import { ownRudder } from "./gear-check.ts";
 import { vesselLive, type VesselLive } from "./live.ts";
-import { vesselFloat } from "./load.ts";
+import { vesselFloat, vesselLie, type VesselFloat } from "./load.ts";
 import { motionOf, vesselMotions, type Motion } from "./pose.ts";
 import { across, vesselShells } from "./shell.ts";
-import type { VesselSpec } from "./spec.ts";
+import { uprightOn, type VesselSpec } from "./spec.ts";
 
 export interface VesselMesh {
   name: string;
@@ -74,6 +73,9 @@ export interface VesselScene {
   meshes: VesselMesh[];
   /** The water as the boat floats with her load: a point on it and its up direction, in the hull's frame. */
   water: { point: Vec3; up: Vec3 } | null;
+  /** How she floats with her load, and whether her plan draws her upright however she lies: what how she lies now is worked out from (load.ts). */
+  float: VesselFloat;
+  upright: boolean;
   /** What is drawn from her items' readings (live.ts). */
   live: VesselLive;
   /** How the pieces of her gear that move do so, by the name a mesh gives (pose.ts). */
@@ -89,6 +91,6 @@ export function vesselScene(building: unknown, spec: VesselSpec): VesselScene {
   for (const b of bearerMeshes(building, vesselShells(spec))) meshes.push({ name: "bearer", ...b, color: PLATE });
   const f = vesselFloat(building, spec);
   for (const p of f.placed) meshes.push({ name: p.name, ...box(p.at, p.size), color: COMPONENT });
-  const { up } = axes(f.attitude.heel, f.attitude.trim);
-  return { meshes, water: { point: [hullMiddle(f.hull), f.attitude.level, 0], up }, live: vesselLive(building), motions: vesselMotions(spec) };
+  const upright = uprightOn(building);
+  return { meshes, water: vesselLie(f, null, upright).water, float: f, upright, live: vesselLive(building), motions: vesselMotions(spec) };
 }

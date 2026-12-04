@@ -6156,7 +6156,7 @@ export class FloorplanViewer {
     const robotsMoving = this.stepRobots(now);
     const fansTurning = this.stepFans(now);
     const liveMoving = this.stepLive(now);
-    this.vessel.step(this.packLive, liveMoving, this.lowQuality, now);
+    if (this.vessel.step(this.packLive, liveMoving, this.lowQuality, now, this.camera, this.controls)) this.labelsDirty = true;
     const weatherMoving = this.stepWeather(now);
     const moving = cameraMoving || floorsMoving || openingsMoving || flashing || roofMoving || morphMoving;
     const busy: string[] = [];

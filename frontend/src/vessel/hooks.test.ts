@@ -33,8 +33,10 @@ test("the 3D view hands a vessel plan's layer the host's states with every chang
   const viewer = read("../viewer/viewer3d.ts");
   const states = "    const hass = this.hass;\n    // Axonometra: a vessel's own parts take her data with every change of it, watched here or not (viewer/vessel.ts)\n    v.vessel.live(hass.states);\n    if (force || !this.openingLinks || this.linkedRegistry !== hass.entities) {\n";
   assert.ok(read("../components/view3d.ts").includes(states), "view3d.ts: the states reach the layer before the view asks whether anything it watches has changed");
-  const step = "    const liveMoving = this.stepLive(now);\n    this.vessel.step(this.packLive, liveMoving, this.lowQuality, now);\n";
+  const step = "    const liveMoving = this.stepLive(now);\n    if (this.vessel.step(this.packLive, liveMoving, this.lowQuality, now, this.camera, this.controls)) this.labelsDirty = true;\n";
   assert.ok(viewer.includes(step), "viewer3d.ts: the layer poses what is its own after the engine has posed its parts, in the same frame");
+  // the layer turns the camera to the water, except while she is walked through: it tells that by the walk's own update on the controls
+  assert.ok(read("../viewer/walk.ts").includes("    v.controls.update = () => this.apply();\n"), "walk.ts: the walk puts its own update on the controls");
 });
 
 test("an empty planner opens the first-run wizard, and the build makes its bundle", () => {
@@ -48,7 +50,7 @@ test("a vessel plan's floors stay stacked in 3D, and a level with no rooms shows
   assert.ok(read("../panel.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../panel.ts").includes(".explode=${this._explode && !vesselOf(b)}"), "panel.ts: floors stacked");
   assert.ok(read("../card.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../card.ts").includes(".explode=${explode && !vesselOf(b)}"), "card.ts: floors stacked");
   const editor = read("../components/editor.ts");
-  for (const hook of ['import { setGear, vesselCheckFields, vesselGearFields, vesselLines } from "../vessel/in-editor.ts";', "${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
+  for (const hook of ['import { vesselCheckFields, vesselGearFields, vesselLines } from "../vessel/in-editor.ts";', "${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
   // the placement check's findings, at the top of the furniture panel, and with them what her data has for her items
   assert.ok(editor.includes("        if (fix) this.updateFurniture(fix);\n      }, (edit) => this.change(edit));\n"), "editor.ts: a row of the panel may make one change of the plan");
   for (const hook of ["const found = vesselCheckFields(this._doc, this.hass, () => this.requestUpdate(), (on, id, fix) => {", "return html`${this.renderFields(found)} ${this.furnitureItem ? this.renderFurnitureForm(this.furnitureItem) : nothing}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
@@ -63,6 +65,6 @@ test("the editor shows the mass switch and an item's mass field, and draws a mod
 
 test("the editor's plan settings show a vessel's gear, and a choice there writes the gear proposed for it", () => {
   const editor = read("../components/editor.ts");
-  const hook = "${this.renderFields(vesselGearFields(this._doc, this.hass, () => this.requestUpdate(), (gear) => this.change((d) => setGear(d, gear))), false)}";
+  const hook = "${this.renderFields(vesselGearFields(this._doc, this.hass, () => this.requestUpdate(), (edit) => this.change(edit)), false)}";
   assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
 });

@@ -4,17 +4,19 @@
 // what she carries, the water lies across her accordingly. What of her items is drawn from a reading, and is no
 // pack part's to draw, is drawn here too (vessel/live.ts): a tank's contents, a battery's gauge, an outboard's tilt.
 // And what is fixed to her hull moves with her data (vessel/pose.ts): her propellers turn, her rudders, fins and the
-// drives that steer her are turned, and a thruster's tunnel is lit while it runs.
+// drives that steer her are turned, and a thruster's tunnel is lit while it runs. How she lies is her data's where it
+// measures her, else her load's (vessel/load.ts): the water lies across her so, the view is turned until the water is
+// level in the picture and she is the one that heels, and what is in her tanks is cut level with it.
 
-import { BoxGeometry, BufferGeometry, CircleGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Quaternion, Uint32BufferAttribute, Vector3, type Material, type Object3D } from "three";
+import { BoxGeometry, BufferGeometry, CircleGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Quaternion, Uint32BufferAttribute, Vector3, type Camera, type Material, type Object3D } from "three";
 import type { PartBind } from "../live-parts.ts";
 import { loadVessel } from "../load-vessel.ts";
 import type { HassEntity } from "../types.ts";
 import { MARINE, OUTBOARD_TILT, SLOT } from "../vessel/components.ts";
-import type { LiveFill } from "../vessel/live.ts";
+import type { LiveFill, Solid } from "../vessel/live.ts";
 import type { Motion } from "../vessel/pose.ts";
 import { massOn } from "../vessel/mass.ts";
-import { vesselOf, type Weighted } from "../vessel/spec.ts";
+import { uprightOn, vesselOf, type Weighted } from "../vessel/spec.ts";
 
 const WATER = 0x1d4e7a;
 const EDGE = 0x37e0ff;
@@ -31,6 +33,11 @@ const RUNS = 0x3dff8a;
  * and runs down the same way.
  */
 const EASE = 6;
+/** The plan's up, and the way a sheet of water faces as it is made: across its own z. */
+const UP = new Vector3(0, 1, 0);
+const FACE = new Vector3(0, 0, 1);
+const TURN = new Quaternion();
+const AHEAD = new Vector3();
 
 /** A piece of her gear that moves, or several that move as one: turned in its group about its motion's axis. */
 interface Mover {
@@ -60,7 +67,17 @@ export class VesselLayer {
   private tilts: Record<string, [number, number]> = {};
   private share: (st: HassEntity | undefined) => number | null = () => null;
   private movers: Mover[] = [];
-  private pose: (states: Record<string, HassEntity>) => Record<string, number> = () => ({});
+  /** Where her readings put what moves of her gear, and the water's up as she lies by them. */
+  private read: (states: Record<string, HassEntity>) => { pose: Record<string, number>; up: readonly number[] } = () => ({ pose: {}, up: [0, 1, 0] });
+  private liquid: (fill: LiveFill, share: number, up: Vector3) => Solid | null = () => null;
+  /** The water's up as it is drawn now, and as she lies: the first is eased to the second. */
+  private readonly up = new Vector3(0, 1, 0);
+  private readonly lies = new Vector3(0, 1, 0);
+  private water: Mesh | null = null;
+  /** A tank's level has changed since what is in her tanks was last cut. */
+  private stale = false;
+  /** The camera is turned to the water. */
+  private turned = false;
   /** When the last frame that moved something of hers was drawn (ms), or 0 while nothing moves. */
   private last = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +89,8 @@ export class VesselLayer {
 
   /**
    * The host's states: each tank and gauge is glazed and filled to its reading, and neither is drawn while it has
-   * none. What of her gear moves is given where her readings put it now; it is moved there over the frames that follow.
+   * none. What of her gear moves is given where her readings put it now, and the water how she lies now; both are
+   * moved there over the frames that follow.
    */
   live(states: Record<string, HassEntity>): void {
     this.states = states;
@@ -85,23 +103,23 @@ export class VesselLayer {
       f.glass.visible = share !== null;
       f.inside.visible = !!share;
       if (!share) continue;
-      const { w, h } = f.fill.box;
-      if (f.fill.along === "h") {
-        f.inside.scale.y = share;
-        f.inside.position.y = 2 * INSIDE + ((h - 4 * INSIDE) * share) / 2;
-      } else {
+      // what is in a tank is cut level with the water, at the next frame
+      if (f.fill.along === "h") this.stale = true;
+      else {
         f.inside.scale.x = share;
-        f.inside.position.x = ((w - 4 * INSIDE) * (share - 1)) / 2;
+        f.inside.position.x = ((f.fill.box.w - 4 * INSIDE) * (share - 1)) / 2;
       }
     }
-    if (this.movers.length) {
-      const pose = this.pose(states);
-      for (const m of this.movers) {
-        const target = pose[m.id] ?? 0;
-        if (target === m.target) continue;
-        m.target = target;
-        changed = true;
-      }
+    const { pose, up } = this.read(states);
+    for (const m of this.movers) {
+      const target = pose[m.id] ?? 0;
+      if (target === m.target) continue;
+      m.target = target;
+      changed = true;
+    }
+    if (up[0] !== this.lies.x || up[1] !== this.lies.y || up[2] !== this.lies.z) {
+      this.lies.set(up[0], up[1], up[2]);
+      changed = true;
     }
     if (changed) this.redraw();
   }
@@ -110,11 +128,13 @@ export class VesselLayer {
    * One frame, after the engine has posed its live parts. An outboard's tilting parts are turned across her about her
    * bracket's seat, as far as her reading says of the whole tilt: the engine has no such turn. Her gear is moved
    * towards where her readings put it, and a propeller that turns is turned on by the time since the last frame.
-   * While a live part or any of her gear still moves, the next frame is asked for here, about 20 a second and 12 on
-   * a slow device: the engine draws none for them by itself.
+   * The water is eased to how she lies, what is in her tanks is cut level with it, and the camera is turned to it.
+   * While a live part, any of her gear or the water still moves, the next frame is asked for here, about 20 a second
+   * and 12 on a slow device: the engine draws none for them by itself. True when the camera was turned another
+   * way than in the frame before, for the view places its labels by the camera.
    */
-  step(live: ReadonlyMap<string, { bind: PartBind; mesh: Object3D; value: number }>, moving: boolean, slow: boolean, now: number): void {
-    if (this.maxPhi === undefined) return;
+  step(live: ReadonlyMap<string, { bind: PartBind; mesh: Object3D; value: number }>, moving: boolean, slow: boolean, now: number, camera: Camera, controls: { view: { target: Vector3 } }): boolean {
+    if (this.maxPhi === undefined) return this.turn(camera, controls);
     const dt = this.last ? Math.min(0.2, (now - this.last) / 1000) : 0;
     for (const m of this.movers) {
       if (m.kind === "lit") {
@@ -135,6 +155,14 @@ export class VesselLayer {
       }
       m.group.quaternion.setFromAxisAngle(m.axis, m.angle);
     }
+    let leaned = false;
+    if (!this.up.equals(this.lies)) {
+      if (this.up.distanceToSquared(this.lies) < 1e-8) this.up.copy(this.lies);
+      else this.up.lerp(this.lies, Math.min(1, dt * EASE)).normalize();
+      this.water?.quaternion.setFromUnitVectors(FACE, this.up);
+      leaned = moving = true;
+    }
+    if (leaned || this.stale) this.pour();
     this.last = moving ? now : 0;
     for (const [key, l] of live) {
       const seat = l.bind.slot === SLOT.tilt ? this.tilts[key.slice(0, key.indexOf("|"))] : undefined;
@@ -154,9 +182,42 @@ export class VesselLayer {
         },
         slow ? 83 : 50,
       );
+    return this.turn(camera, controls) || leaned;
   }
 
-  /** Show the hull of the plan's vessel (nothing for a building); a changed recipe, a moved weight or a changed link is drawn anew. */
+  /**
+   * The view turned to the water. The view's own controls have just placed the camera about its target with the
+   * plan's up; here it is turned about that target until the water's up is its own, so the sea is level in the picture
+   * and she is the one that heels. While she is walked through, the walk has put its own update on the controls
+   * (walk.ts) and the camera stays where the walk has it: only its up is the water's. True when the camera was put
+   * back to the plan's up.
+   */
+  private turn(camera: Camera, controls: { view: { target: Vector3 } }): boolean {
+    const level = this.up.y > 1 - 1e-9;
+    if (level && !this.turned) return false;
+    camera.up.copy(level ? UP : this.up);
+    if (Object.prototype.hasOwnProperty.call(controls, "update")) camera.lookAt(camera.getWorldDirection(AHEAD).add(camera.position));
+    else {
+      const { target } = controls.view;
+      if (!level) camera.position.sub(target).applyQuaternion(TURN.setFromUnitVectors(UP, this.up)).add(target);
+      camera.lookAt(target);
+    }
+    this.turned = !level;
+    return level;
+  }
+
+  /** What is in each tank, cut level with the water as it is drawn now. */
+  private pour(): void {
+    this.stale = false;
+    for (const f of this.fills) {
+      const solid = f.fill.along === "h" && f.share ? this.liquid(f.fill, f.share, this.up) : null;
+      if (!solid) continue;
+      f.inside.geometry.dispose();
+      f.inside.geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(solid.positions, 3)).setIndex(solid.indices);
+    }
+  }
+
+  /** Show the hull of the plan's vessel (nothing for a building); a changed recipe, a moved weight, a changed link or the switch for how she lies is drawn anew. */
   async set(building: unknown): Promise<void> {
     const spec = vesselOf(building);
     this.maxPhi = spec ? UNDER : undefined;
@@ -165,12 +226,12 @@ export class VesselLayer {
     const floors = (building as { floors?: { elevation: number; furniture: (Weighted & { id: string; type: string; x: number; z: number; w: number; d: number; h: number; rotation: number; mount_y?: number | null; entity?: string | null; binds?: Record<string, string> | null })[] }[] }).floors ?? [];
     const mass = massOn(building);
     const weighted = floors.flatMap((f) => f.furniture.filter((i) => mass || i.type.startsWith(MARINE)).map((i) => [f.elevation, i.type, i.x, i.z, i.w, i.d, i.h, i.rotation, i.mount_y ?? 0, i.component?.mass ?? null, i.id, i.entity ?? null, i.binds ?? null]));
-    const key = spec ? JSON.stringify([spec, mass, weighted]) : "";
+    const key = spec ? JSON.stringify([spec, mass, uprightOn(building), weighted]) : "";
     if (key === this.key) return;
     this.key = key;
     this.clear();
     if (!spec) return this.redraw();
-    const { vesselScene, shareOf, vesselPose, herData } = await loadVessel();
+    const { vesselScene, shareOf, vesselPose, herData, vesselLie, liquidIn } = await loadVessel();
     if (this.key !== key) return;
     const scene = vesselScene(building, spec);
     // a piece that moves is drawn in a group at its motion's pivot, and a motion carried by another in that one's group
@@ -205,7 +266,11 @@ export class VesselLayer {
       (moved?.group ?? this.group).add(mesh, edges);
     }
     this.movers = [...movers.values()];
-    this.pose = (states) => vesselPose(spec, herData(building, states));
+    this.read = (states) => {
+      const data = herData(building, states);
+      return { pose: vesselPose(spec, data), up: vesselLie(scene.float, data, scene.upright).water.up };
+    };
+    this.liquid = (fill, share, up) => liquidIn({ ...fill.box, w: fill.box.w - 4 * INSIDE, d: fill.box.d - 4 * INSIDE, h: fill.box.h - 4 * INSIDE }, share, [up.x, up.y, up.z]);
     this.share = shareOf;
     this.tilts = scene.live.tilts;
     for (const fill of scene.live.fills) {
@@ -214,6 +279,8 @@ export class VesselLayer {
       const glass = pane(2 * INSIDE, GLASS, 0.16);
       const inside = pane(4 * INSIDE, fill.color, 0.72);
       glass.position.y = inside.position.y = h / 2;
+      // what is in a tank is cut anew from the bottom of its box (pour), where a gauge's bar is drawn out along it
+      if (fill.along === "h") inside.position.y = 2 * INSIDE;
       inside.renderOrder = 1;
       const at = new Group();
       at.position.set(x, y, z);
@@ -226,9 +293,11 @@ export class VesselLayer {
     // a boat that is opened is drawn as her readings have her: nothing swings there from where her recipe draws it
     for (const m of this.movers) if (m.kind === "turn") m.group.quaternion.setFromAxisAngle(m.axis, (m.angle = m.value = m.target));
     const water = new Mesh(new CircleGeometry(length * 1.4, 64), new MeshBasicMaterial({ color: WATER, transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide }));
-    // the circle lies across its own z: turned so that z is the water's up
-    const up = scene.water?.up ?? [0, 1, 0];
-    water.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...up)));
+    // a boat that is opened lies as her readings have her, with no swing there; the circle lies across its own z, turned so that z is the water's up
+    this.up.copy(this.lies);
+    water.quaternion.setFromUnitVectors(FACE, this.up);
+    this.water = water;
+    this.pour();
     water.position.set(...(scene.water?.point ?? [length / 2, 0, 0]));
     water.renderOrder = 2;
     this.group.add(water);
@@ -239,7 +308,9 @@ export class VesselLayer {
     this.fills = [];
     this.tilts = {};
     this.movers = [];
-    this.pose = () => ({});
+    this.read = () => ({ pose: {}, up: [0, 1, 0] });
+    this.water = null;
+    this.up.copy(this.lies.copy(UP));
     for (const o of [...this.group.children]) {
       this.group.remove(o);
       o.traverse((c) => {

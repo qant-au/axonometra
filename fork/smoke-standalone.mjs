@@ -347,7 +347,8 @@ try {
     await page.screenshot({ path: join(shots, `standalone-smoke-mass-${mass ? "on" : "off"}.png`) });
   }
   // her gear (frontend/src/vessel/gear-fields.ts): the house settings say her draft as she is drawn, and asking for a
-  // bow thruster there proposes her gear again with one, which is saved with the plan
+  // bow thruster there proposes her gear again with one, which is saved with the plan. Before her gear they say how
+  // she lies, and the switch there has the plan draw her upright in 3D
   const gear = await page.evaluate(async () => {
     const ed = window.axonometra.element.shadowRoot.querySelector("axonometra-editor");
     const settle = (ms = 200) => new Promise((ok) => setTimeout(ok, ms));
@@ -358,7 +359,13 @@ try {
     ed.shadowRoot.querySelector(".fp3d-dialog details")?.setAttribute("open", "");
     await settle(1500);
     const thrusters = () => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog label.fp3d-field")].find((l) => l.textContent.trim().startsWith("Thrusters"))?.querySelector("select");
-    const out = { draft: [...ed.shadowRoot.querySelectorAll(".fp3d-dialog p.fp3d-sub")].map((el) => el.textContent.trim()).find((t) => t.startsWith("Draft as drawn")) ?? null, asked: !!thrusters() };
+    const said = (start) => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog p.fp3d-sub")].map((el) => el.textContent.trim()).find((t) => t.startsWith(start)) ?? null;
+    const out = { draft: said("Draft as drawn"), lies: said("Heel: "), asked: !!thrusters() };
+    const lie = () => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog label.fp3d-check")].find((l) => l.textContent.includes("Show her heel and trim in 3D"))?.querySelector("input");
+    out.heels = lie()?.checked ?? null;
+    lie()?.click();
+    await settle(1500);
+    out.upright = lie() ? !lie().checked : null;
     if (thrusters()) {
       thrusters().value = "bow";
       thrusters().dispatchEvent(new Event("change"));
@@ -369,7 +376,10 @@ try {
     return out;
   });
   await new Promise((ok) => setTimeout(ok, 2500));
-  const fitted = await page.evaluate(async () => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building.vessel.gear);
+  const geared = await page.evaluate(async () => (await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" })).building);
+  const fitted = geared.vessel.gear;
+  if (!/^Heel: .+ Trim: .+/.test(gear.lies ?? "")) failures.push(`the house settings say of how she lies: ${JSON.stringify(gear.lies)}`);
+  if (gear.heels !== true || gear.upright !== true || geared.settings.upright !== true) failures.push(`the switch for her heel and trim read ${gear.heels}, then ${gear.upright === null ? null : !gear.upright}, and the plan kept upright as ${JSON.stringify(geared.settings.upright)}`);
   if (gear.draft !== "Draft as drawn: 0.36 m, to her hull.") failures.push(`the house settings say of her draft: ${JSON.stringify(gear.draft)}`);
   if (!gear.asked || gear.shown !== "bow" || fitted?.thrusters?.length !== 1) failures.push(`asking for a bow thruster in the house settings left her gear as ${JSON.stringify(fitted)} (the field reads ${JSON.stringify(gear.shown)})`);
 
@@ -463,13 +473,15 @@ try {
     const tank = () =>
       page.evaluate(() => {
         const f = window.axonometra.element.shadowRoot.querySelector("axonometra-view3d")?.viewer?.vessel.fills.find((x) => x.fill.along === "h");
-        return JSON.stringify(f ? [f.fill.link, f.share, f.glass.visible, f.inside.visible, Math.round(f.inside.scale.y * 100) / 100] : null);
+        // how far up its box what is in it reaches, while it is drawn: it is cut level with the sea (frontend/src/vessel/live.ts)
+        f?.inside.geometry.computeBoundingBox();
+        return JSON.stringify(f ? [f.fill.link, f.share, f.glass.visible, f.inside.visible, f.inside.visible ? Math.round((f.inside.geometry.boundingBox.max.y / (f.fill.box.h - 0.004)) * 100) / 100 : null] : null);
       });
     const tankIs = async (want, what) => {
       for (let i = 0; i < 60 && (await tank()) !== JSON.stringify(want); i++) await new Promise((ok) => setTimeout(ok, 250));
       if ((await tank()) !== JSON.stringify(want)) failures.push(`${what}: her fuel tank in 3D is ${await tank()}`);
     };
-    await tankIs([null, null, false, false, 1], "before its level is linked");
+    await tankIs([null, null, false, false, null], "before its level is linked");
     // her data linked to her items from the editor's furniture panel (frontend/src/vessel/link.ts): a row for each
     // choice, her port engine and her tank, since her data has one engine and says which; the button writes the
     // links as one change of the plan, which the planner keeps
@@ -506,7 +518,7 @@ try {
     stream.send({ context: "vessels.self", updates: [{ timestamp: at(9), values: [{ path: "tanks.fuel.0.currentLevel", value: null, state: { timedOut: true } }] }] });
     if (!(await becomes("unavailable"))) failures.push(`a reading the server timed out is still told as ${JSON.stringify(await read())}`);
     else if (JSON.stringify(await read()) !== '["unavailable","25","off"]') failures.push(`after the changes her signals read ${JSON.stringify(await read())}`);
-    await tankIs(["sensor.sk_tanks_fuel_0_current_level", null, false, false, 0.6], "with its reading lost");
+    await tankIs(["sensor.sk_tanks_fuel_0_current_level", null, false, false, null], "with its reading lost");
 
     // her readings over her items (frontend/src/host/marine-module.ts): the library's module, which the host hands the
     // engine as code, puts a card over each linked item; a notification that stands is a banner, red for an alarm and
@@ -569,6 +581,28 @@ try {
     const stopped = await gearIs({ "shafts.0.0": 0, ...STILL, "rudders.0": -0.2, "rudders.1": -0.2, "thrusters.0": "a7b0bd" }, "in neutral, with her helm to port and her thruster stopped");
     await new Promise((ok) => setTimeout(ok, 500));
     if ((await gear())["shafts.0.0"][1] !== stopped["shafts.0.0"][1]) failures.push("her port propeller turns on in neutral");
+
+    // how she lies (frontend/src/vessel/load.ts): with a list of 0.2 rad to starboard in her data the water's up leans
+    // to port in her frame and the camera's up is the water's, so the sea is level in the picture and she heels; what
+    // is in her tank, 55 % of it, stands higher up one side; with her list gone the camera's up is the plan's again.
+    const lies = () =>
+      page.evaluate(() => {
+        const r = (v) => Math.round(v * 1000) / 1000;
+        const v = window.axonometra.element.shadowRoot.querySelector("axonometra-view3d").viewer;
+        return JSON.stringify({ water: v.vessel.up.toArray().map(r), camera: v.camera.up.toArray().map(r) });
+      });
+    const liesAs = async (up, when) => {
+      const want = JSON.stringify({ water: up, camera: up });
+      for (let i = 0; i < 40 && (await lies()) !== want; i++) await new Promise((ok) => setTimeout(ok, 200));
+      if ((await lies()) !== want) failures.push(`${when}, she lies as ${await lies()}`);
+    };
+    await liesAs([0, 1, 0], "with no attitude in her data");
+    stream.send(delta(24, { "navigation.attitude": { roll: 0.2, pitch: 0 } }));
+    await liesAs([0, 0.98, -0.199], "with a list of 0.2 rad to starboard");
+    await tankIs(["sensor.sk_tanks_fuel_0_current_level", 0.55, true, true, 0.96], "with her list");
+    stream.send(delta(27, { "navigation.attitude": { roll: 0, pitch: 0 } }));
+    await liesAs([0, 1, 0], "with her list gone");
+    await tankIs(["sensor.sk_tanks_fuel_0_current_level", 0.55, true, true, 0.55], "upright again");
   } finally {
     stream.close();
   }
@@ -581,4 +615,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, and moves her propellers, her rudders and her thruster with her data (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, moves her propellers, her rudders and her thruster with her data, and heels her in the picture with her list (${shots}/standalone-smoke*.png)`);

@@ -330,6 +330,26 @@ A propeller needs its engine linked on her plan, which is how the planner knows 
 it is. The rest read her data by its paths, linked or not. A part with no reading behind it stays as her
 recipe draws it, and one whose reading is lost goes back there.
 
+### How She Lies
+
+In 3D she heels and trims in the picture and the sea stays level: the view is turned to the water, so the
+labels, the cards and a tap on a deck work as they do upright. Her heel and her trim are each taken from the
+first of these that is there:
+
+| From | What |
+|---|---|
+| Her data | `navigation.attitude`: its `roll` is her heel, above nothing with a list to starboard; its `pitch` is her trim, above nothing with her bow up |
+| Her load | With masses calculated: where the weights on her plan put her |
+| Neither | She is level |
+
+Her data does not say how deep she floats. The water is drawn through the middle of her length at the height
+her load puts it, or at her design waterline with masses off. She is drawn no further over than 60°. What is
+in a linked tank lies level with the sea: its box cut by a level plane, at the height that holds its volume.
+
+The house settings say her heel and her trim as measured beside what her load gives, under "Heel And Trim".
+"Show her heel and trim in 3D" there draws her upright when it is off, and the plan keeps that as
+`settings.upright`. While she is walked through, the camera stays where the walk has it and the horizon is level.
+
 ## Versions
 
 Pre-1.0. Releases step the patch number (0.8.1, 0.8.2 and so on) until 1.0.0; anything that changes how a

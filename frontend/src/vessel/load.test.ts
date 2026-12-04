@@ -3,12 +3,12 @@ import { test } from "node:test";
 import type { Building, Furniture } from "../model.ts";
 import { EXAMPLE_VESSELS, examplePlan } from "../plans/examples.ts";
 import { vesselCheck } from "./check.ts";
-import { deckWeights, DESIGN, vesselFloat } from "./load.ts";
+import { deckWeights, DESIGN, vesselFloat, vesselLie } from "./load.ts";
 import { MASS_DEFAULTS } from "./mass.ts";
 import { vesselScene } from "./meshes.ts";
 import { vesselBuilding } from "./plan.ts";
 import { vesselMounts } from "./shell.ts";
-import type { VesselSpec } from "./spec.ts";
+import { uprightOn, type VesselSpec } from "./spec.ts";
 
 // Every test that depends on masses runs twice: with the plan's mass calculation on, and off (the default).
 const MODES = [true, false] as const;
@@ -151,4 +151,45 @@ test("deck weights: at the middle of each item, its own mass or its default; wei
   assert.deepEqual(w[0].at, [4.5, 0.15 + 0.25, 0]);
   const lifted = deckWeights([{ ...b.floors[1], furniture: [item(1, 0, 20, { mount_y: 0.8 })] }]);
   assert.deepEqual(lifted[0].at, [1, 0.15 + 0.8 + 0.25, 0]);
+});
+
+test("how she lies: as her data measures her, else as her load puts her, else level", () => {
+  const data = (readings: Record<string, number>) => ({ read: (path: string) => readings[path] ?? null });
+  const level = (up: readonly number[]) => Math.abs(up[0]) < 1e-12 && Math.abs(up[1] - 1) < 1e-12 && Math.abs(up[2]) < 1e-12;
+  const heavy = item(3, 0.8, 200);
+  for (const mass of MODES) {
+    const f = vesselFloat(plan(mass, spec, heavy), spec);
+    // nothing measured: as her load puts her with masses on, level at her design waterline with them off
+    const rest = vesselLie(f, null);
+    assert.deepEqual([rest.measured, rest.attitude, rest.expected], [{ heel: null, trim: null }, f.attitude, mass ? f.attitude : null], on(mass));
+    assert.deepEqual(rest.from, mass ? { heel: "load", trim: "load" } : { heel: "level", trim: "level" });
+    assert.deepEqual(rest.water, vesselScene(plan(mass, spec, heavy), spec).water, "which is the water of her scene");
+    assert.equal(level(rest.water.up), !mass);
+    // Signal K: roll above nothing is a list to starboard; pitch above nothing is her bow up, so her trim is the other way
+    const read = vesselLie(f, data({ "navigation.attitude.roll": 0.2, "navigation.attitude.pitch": 0.05 }));
+    assert.deepEqual([read.attitude.heel, read.attitude.trim, read.from], [0.2, -0.05, { heel: "measured", trim: "measured" }]);
+    assert.equal(read.attitude.level, f.attitude.level, "how deep she floats is not measured: the water's height is her load's");
+    assert.deepEqual(read.water.point, rest.water.point);
+    // her starboard side and her stern are down: the water's up leans to port and forward in her frame
+    const [ux, uy, uz] = read.water.up;
+    assert.ok(Math.abs(Math.hypot(ux, uy, uz) - 1) < 1e-12 && ux > 0 && uz < 0);
+    assert.ok(Math.abs(uz / uy + Math.tan(0.2)) < 1e-12 && Math.abs(ux / uy - Math.tan(0.05)) < 1e-12);
+    // each of the two by itself: what is not measured stays her load's
+    const rolled = vesselLie(f, data({ "navigation.attitude.roll": -0.1 }));
+    assert.deepEqual([rolled.attitude.heel, rolled.attitude.trim, rolled.from], [-0.1, f.attitude.trim, { heel: "measured", trim: mass ? "load" : "level" }]);
+    const pitched = vesselLie(f, data({ "navigation.attitude.pitch": -0.1 }));
+    assert.deepEqual([pitched.attitude.heel, pitched.attitude.trim, pitched.measured], [f.attitude.heel, 0.1, { heel: null, trim: 0.1 }]);
+    // she is drawn no further over than 60 degrees
+    assert.deepEqual([vesselLie(f, data({ "navigation.attitude.roll": 3 })).attitude.heel, vesselLie(f, data({ "navigation.attitude.roll": -3 })).attitude.heel], [Math.PI / 3, -Math.PI / 3]);
+    // with the plan's switch she is drawn upright whatever is read, and what is read is still told
+    const upright = vesselLie(f, data({ "navigation.attitude.roll": 0.2 }), true);
+    assert.deepEqual([upright.attitude.heel, upright.attitude.trim, upright.from, upright.measured.heel, upright.attitude.level], [0, 0, { heel: "level", trim: "level" }, 0.2, f.attitude.level]);
+    assert.ok(level(upright.water.up));
+  }
+  // the switch is the plan's: off unless its settings say so, and her scene carries it with her float
+  const b = plan(true, spec, heavy);
+  assert.deepEqual([uprightOn(b), uprightOn(null), vesselScene(b, spec).upright, level(vesselScene(b, spec).water!.up)], [false, false, false, false]);
+  (b.settings as { upright?: boolean }).upright = true;
+  const scene = vesselScene(b, spec);
+  assert.deepEqual([uprightOn(b), scene.upright, level(scene.water!.up), scene.float.attitude.heel !== 0], [true, true, true, true]);
 });

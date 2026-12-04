@@ -2,18 +2,40 @@
 // drives her and what she carries beyond what she would anyway, each choice proposing her gear again (gear-fit.ts);
 // her draft as she is drawn against the one stated (draft.ts); each propeller with its hand against what its engine's
 // power asks; her rudders against her lateral plane; and what the gear check finds (gear-check.ts). Made here in the vessel bundle, so its texts load with the hull code and not with the
-// editor. Lengths are in metres and millimetres, as the recipe's are.
+// editor. Lengths are in metres and millimetres, as the recipe's are. How she lies has its own rows (lieFields): her
+// heel and her trim as her data measures them beside what her load gives, and the switch that draws them in 3D.
 
 import type { FittingSpec, GearSpec } from "../hull/gear.ts";
 import type { ModuleField } from "../modules.ts";
 import { vesselDraft } from "./draft.ts";
 import { gearCheck, rudderShares, RULES, type GearFinding, type GearRef } from "./gear-check.ts";
 import { driveKinds, driving, enginesOf, gearWants, propellerReport, proposeGear, type Drive, type EngineAt, type GearWants } from "./gear-fit.ts";
+import { vesselFloat, vesselLie, type VesselFloat } from "./load.ts";
+import { herData } from "./pose.ts";
 import { vesselShells } from "./shell.ts";
-import type { VesselSpec } from "./spec.ts";
+import { uprightOn, type VesselSpec } from "./spec.ts";
 
 const EN = {
   heading: "Gear",
+  lie: {
+    heading: "Heel And Trim",
+    shown: "Show her heel and trim in 3D",
+    heel: "Heel",
+    trim: "Trim",
+    port: "{deg}° to port",
+    starboard: "{deg}° to starboard",
+    bow: "{deg}° by the bow",
+    stern: "{deg}° by the stern",
+    upright: "upright",
+    even: "level",
+    both: "{what}: {measured}, measured. From her load: {expected}.",
+    measured: "{what}: {measured}, measured.",
+    load: "{what}: {expected}, from her load. Her data has no reading of it.",
+    neither: "{what}: not known. Her data has no reading of it and masses are not calculated, so she is drawn {zero}.",
+    depthLoad: "How deep she floats is not in her data: the water is drawn through the middle of her length, at the height her load puts it.",
+    depthDesign: "How deep she floats is not in her data: the water is drawn at her design waterline.",
+    capsizes: "Her load gives her no resting heel within 60°: from her load she is drawn upright.",
+  },
   drive: "Drive",
   driveOf: "Drive: {engine}",
   engines: { only: "Her engine", port: "Port Engine", starboard: "Starboard Engine", centre: "Centre Engine", inner: "Inner {side}", outer: "Outer {side}", nth: "{side} {n}" },
@@ -74,6 +96,25 @@ const EN = {
 
 const DE: typeof EN = {
   heading: "Ausrüstung am Rumpf",
+  lie: {
+    heading: "Krängung und Trimm",
+    shown: "Krängung und Trimm in 3D zeigen",
+    heel: "Krängung",
+    trim: "Trimm",
+    port: "{deg}° nach Backbord",
+    starboard: "{deg}° nach Steuerbord",
+    bow: "{deg}° buglastig",
+    stern: "{deg}° hecklastig",
+    upright: "aufrecht",
+    even: "eben",
+    both: "{what}: {measured}, gemessen. Aus ihrer Beladung: {expected}.",
+    measured: "{what}: {measured}, gemessen.",
+    load: "{what}: {expected}, aus ihrer Beladung. Ihre Daten enthalten dazu keinen Messwert.",
+    neither: "{what}: unbekannt. Ihre Daten enthalten dazu keinen Messwert und Massen werden nicht berechnet; sie wird {zero} gezeichnet.",
+    depthLoad: "Wie tief sie eintaucht, steht nicht in ihren Daten: das Wasser wird auf halber Länge in der Höhe gezeichnet, die ihre Beladung ergibt.",
+    depthDesign: "Wie tief sie eintaucht, steht nicht in ihren Daten: das Wasser wird auf ihrer Konstruktionswasserlinie gezeichnet.",
+    capsizes: "Mit ihrer Beladung findet sie bis 60° keine Ruhelage: aus der Beladung wird sie aufrecht gezeichnet.",
+  },
   drive: "Antrieb",
   driveOf: "Antrieb: {engine}",
   engines: { only: "Ihr Motor", port: "Motor Backbord", starboard: "Motor Steuerbord", centre: "Motor Mitte", inner: "Innerer {side}", outer: "Äußerer {side}", nth: "{side} {n}" },
@@ -210,5 +251,29 @@ export function gearFields(building: unknown, spec: VesselSpec, language: string
 
   const found = [...driven.filter((e) => !kinds[e.id]).map((e) => fill(t.undriven, { engine: driven.length > 1 ? names.get(e.id)! : t.engines.only })), ...gearCheck(spec).map((f) => sentence(t, gear, f))];
   if (found.length) out.push({ kind: "heading", text: t.check }, ...found.map((text): ModuleField => ({ kind: "text", text })));
+  return out;
+}
+
+/** A plan's vessel as she floats with her load: worked out once for a plan, and again when the plan changes. */
+const floats = new WeakMap<object, VesselFloat>();
+
+/**
+ * The plan settings' rows for how a vessel lies: the switch that draws her heel and trim in 3D, then each of the two as
+ * her data measures it beside what her load gives, and what is assumed where her data says nothing. An angle is said
+ * to a tenth of a degree, and one that rounds to nothing as upright or level.
+ */
+export function lieFields(building: unknown, spec: VesselSpec, states: Parameters<typeof herData>[1], language: string, show: (shown: boolean) => void): ModuleField[] {
+  const t = (language.startsWith("de") ? DE : EN).lie;
+  let float = floats.get(building as object);
+  if (!float) floats.set(building as object, (float = vesselFloat(building, spec)));
+  const lie = vesselLie(float, herData(building, states));
+  const degrees = (v: number) => one((Math.abs(v) * 180) / Math.PI);
+  const said = (v: number | null, low: string, high: string, zero: string) => (v === null ? "" : Number(degrees(v)) ? fill(v < 0 ? low : high, { deg: degrees(v) }) : zero);
+  const line = (what: string, measured: number | null, expected: number | null, low: string, high: string, zero: string) =>
+    fill(measured !== null ? (expected !== null ? t.both : t.measured) : expected !== null ? t.load : t.neither, { what, zero, measured: said(measured, low, high, zero), expected: said(expected, low, high, zero) });
+  const lines = [line(t.heel, lie.measured.heel, lie.expected?.heel ?? null, t.port, t.starboard, t.upright), line(t.trim, lie.measured.trim, lie.expected?.trim ?? null, t.stern, t.bow, t.even)];
+  const out: ModuleField[] = [{ kind: "heading", text: t.heading }, { kind: "check", label: t.shown, value: !uprightOn(building), set: show }, { kind: "text", text: lines.join(" ") }];
+  if (lie.measured.heel !== null || lie.measured.trim !== null) out.push({ kind: "text", text: lie.expected ? t.depthLoad : t.depthDesign });
+  if (float.capsizes) out.push({ kind: "text", text: t.capsizes });
   return out;
 }

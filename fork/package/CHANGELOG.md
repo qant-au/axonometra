@@ -111,6 +111,10 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   leg and a waterjet's nozzle take their own `drive.thrustAngle`, else they follow her rudder angle as far
   as their maker lets them steer. A fin with travel is turned against her roll, and a thruster's tunnel is
   lit while it runs. A part with no reading behind it stays as her recipe draws it.
+- On a vessel plan she heels and trims in the 3D picture, and the sea stays level. Her heel and her trim are
+  her data's where `navigation.attitude` measures them, else as her load puts her with masses calculated,
+  else she is level. What is in a linked tank lies level with the sea. The house settings say both beside
+  each other under "Heel And Trim", and a switch there draws her upright (`settings.upright` on the plan).
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

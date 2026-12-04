@@ -3,8 +3,10 @@
 // a part that fills draws a lost reading as empty: a tank is an open frame in the library, glazed and filled here while
 // its level is read, and a battery's state of charge is a bar over it. A part that opens turns about its item's upright
 // or its length, and an outboard tilts across hers: where its bracket seats is given here, for the view to turn it about.
+// What is in a tank lies level with the sea as she heels and trims: its box cut by a level plane (liquidIn).
 
 import { slotEntity } from "../live-parts.ts";
+import type { Vec3 } from "../hull/parts.ts";
 import type { Floor } from "../model.ts";
 import type { HassEntity } from "../types.ts";
 import { boxOf, type Box } from "./check.ts";
@@ -65,4 +67,78 @@ export function shareOf(st: Pick<HassEntity, "state" | "attributes"> | undefined
   const n = typeof sent === "number" ? sent : st.state.trim() === "" ? NaN : Number(st.state);
   if (!Number.isFinite(n)) return null;
   return Math.max(0, Math.min(1, typeof sent !== "number" && (st.attributes?.unit_of_measurement === "%" || n > 1) ? n / 100 : n));
+}
+
+/** A solid's faces as triangles. */
+export interface Solid {
+  positions: number[];
+  indices: number[];
+}
+
+/** A box's corners are numbered x·4 + y·2 + z, and each face is wound to look outward. */
+const FACES = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
+
+/**
+ * What is in a tank as she lies: the tank's box cut by a level plane, at the height that leaves this share of the box
+ * under it. `up` is the water's up in the hull's frame. The answer is in the box's own frame: from the middle of its
+ * bottom, x along its length, y up it and z across it. Null with nothing in it.
+ */
+export function liquidIn(box: Box, share: number, up: Vec3): Solid | null {
+  if (!(share > 0)) return null;
+  const a = (box.rotation * Math.PI) / 180;
+  // the level's up in the box's own frame
+  const n: Vec3 = [up[0] * Math.cos(a) + up[2] * Math.sin(a), up[1], up[2] * Math.cos(a) - up[0] * Math.sin(a)];
+  const corners: Vec3[] = [];
+  for (const x of [-box.w / 2, box.w / 2]) for (const y of [0, box.h]) for (const z of [-box.d / 2, box.d / 2]) corners.push([x, y, z]);
+  const heights = corners.map((p) => p[0] * n[0] + p[1] * n[1] + p[2] * n[2]);
+  // the faces of the box's part under the level at this height, the level's own face among them
+  const under = (level: number): Vec3[][] => {
+    const faces: Vec3[][] = [];
+    const rim: Vec3[] = [];
+    for (const f of FACES) {
+      const face: Vec3[] = [];
+      for (let i = 0; i < 4; i++) {
+        const [p, q] = [corners[f[i]], corners[f[(i + 1) % 4]]];
+        const [hp, hq] = [heights[f[i]] - level, heights[f[(i + 1) % 4]] - level];
+        if (hp <= 0) face.push(p);
+        if (hp <= 0 === hq <= 0) continue;
+        const t = hp / (hp - hq);
+        const cut: Vec3 = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+        face.push(cut);
+        rim.push(cut);
+      }
+      if (face.length > 2) faces.push(face);
+    }
+    if (rim.length < 3) return faces;
+    // the cuts in order round their middle, counter-clockwise seen from above the level: its face looks up
+    const mid = [0, 1, 2].map((k) => rim.reduce((sum, p) => sum + p[k], 0) / rim.length);
+    const u: Vec3 = Math.abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [0, -n[2], n[1]];
+    const v: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+    const angle = (p: Vec3) => Math.atan2((p[0] - mid[0]) * v[0] + (p[1] - mid[1]) * v[1] + (p[2] - mid[2]) * v[2], (p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1] + (p[2] - mid[2]) * u[2]);
+    const round = rim.map((p) => ({ p, at: angle(p) })).sort((a, b) => a.at - b.at);
+    // each cut is on an edge two faces share, so it was found twice
+    faces.push(round.filter((r, i) => !i || r.at - round[i - 1].at > 1e-9).map((r) => r.p));
+    return faces;
+  };
+  const volume = (faces: Vec3[][]) => {
+    let six = 0;
+    for (const f of faces) for (let i = 1; i < f.length - 1; i++) six += f[0][0] * (f[i][1] * f[i + 1][2] - f[i][2] * f[i + 1][1]) + f[0][1] * (f[i][2] * f[i + 1][0] - f[i][0] * f[i + 1][2]) + f[0][2] * (f[i][0] * f[i + 1][1] - f[i][1] * f[i + 1][0]);
+    return six / 6;
+  };
+  let [low, high] = [Math.min(...heights), Math.max(...heights)];
+  if (share < 1) {
+    const holds = share * box.w * box.h * box.d;
+    for (let i = 0; i < 40; i++) {
+      const mid = (low + high) / 2;
+      if (volume(under(mid)) < holds) low = mid;
+      else high = mid;
+    }
+  }
+  const out: Solid = { positions: [], indices: [] };
+  for (const f of under(high)) {
+    const first = out.positions.length / 3;
+    for (const p of f) out.positions.push(...p);
+    for (let i = 1; i < f.length - 1; i++) out.indices.push(first, first + i, first + i + 1);
+  }
+  return out;
 }

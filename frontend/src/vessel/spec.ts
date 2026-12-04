@@ -68,3 +68,8 @@ export function vesselOf(building: unknown): VesselSpec | null {
   const hull = v?.hull as { plate?: unknown; shipd?: unknown; parametric?: unknown } | undefined;
   return v && (hull?.plate || hull?.shipd || hull?.parametric) && v.open ? (v as VesselSpec) : null;
 }
+
+/** Whether the plan draws its vessel upright in 3D however she lies (off unless its settings say so; load.ts has how she lies). */
+export function uprightOn(building: unknown): boolean {
+  return (building as { settings?: { upright?: unknown } } | null)?.settings?.upright === true;
+}

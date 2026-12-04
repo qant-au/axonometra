@@ -3,8 +3,9 @@ import { test } from "node:test";
 import type { GearSpec } from "../hull/gear.ts";
 import type { ModuleField } from "../modules.ts";
 import { vesselDefaults, vesselPlan } from "../wizard/flow.ts";
-import { gearFields } from "./gear-fields.ts";
+import { gearFields, lieFields } from "./gear-fields.ts";
 import { drivesOf, enginesOf, propellerReport } from "./gear-fit.ts";
+import { vesselFloat } from "./load.ts";
 import type { VesselSpec } from "./spec.ts";
 
 type Select = Extract<ModuleField, { kind: "select" }>;
@@ -163,4 +164,47 @@ test("gear fields: hands, rudders and waterjets in the gear check's sentences", 
   const own = fields("fin-keel-sloop", { engine: "inboard", engines: 1 }, undefined, "en", { foils: [keel, small] }).texts;
   has(own, /^Her own rudder: her rudders together are 0\.08 m², and the least for her lateral plane is 0\.\d\d m²$/);
   has(fields("fin-keel-sloop", { engine: "inboard", engines: 1 }, undefined, "de", { foils: [keel, small] }).texts, /^Ihr eigenes Ruder: ihre Ruder haben zusammen 0\.08 m²/);
+});
+
+test("lie fields: her heel and her trim as measured beside what her load gives, and the switch that draws them", () => {
+  const plan = vesselPlan(vesselDefaults("planing-cruiser"));
+  const spec = plan.vessel as VesselSpec;
+  const states = (readings: Record<string, number>) => Object.fromEntries(Object.entries(readings).map(([path, value], i) => [`sensor.s${i}`, { attributes: { signalk_path: path, signalk_value: value } }]));
+  const shown: boolean[] = [];
+  const rows = (b: unknown, readings: Record<string, number> = {}, language = "en") => lieFields(b, spec, states(readings), language, (on) => shown.push(on));
+  const texts = (r: ModuleField[]) => r.filter((f) => f.kind === "text").map((f) => f.text);
+
+  // masses off and nothing measured: neither is known, and she is drawn level
+  let r = rows(plan);
+  assert.deepEqual(r.map((f) => f.kind), ["heading", "check", "text"]);
+  const check = r[1] as Check;
+  assert.deepEqual([(r[0] as { text: string }).text, check.label, check.value], ["Heel And Trim", "Show her heel and trim in 3D", true]);
+  assert.deepEqual(texts(r), ["Heel: not known. Her data has no reading of it and masses are not calculated, so she is drawn upright. Trim: not known. Her data has no reading of it and masses are not calculated, so she is drawn level."]);
+  check.set(false);
+  assert.deepEqual(shown, [false]);
+  // measured: a list of 3.2 degrees to starboard, her bow up by 0.8; how deep she floats is said to be assumed
+  r = rows(plan, { "navigation.attitude.roll": 0.0559, "navigation.attitude.pitch": 0.014 });
+  assert.deepEqual(texts(r), ["Heel: 3.2° to starboard, measured. Trim: 0.8° by the stern, measured.", "How deep she floats is not in her data: the water is drawn at her design waterline."]);
+  assert.deepEqual(texts(rows(plan, { "navigation.attitude.roll": -0.0559, "navigation.attitude.pitch": -0.014 }))[0], "Heel: 3.2° to port, measured. Trim: 0.8° by the bow, measured.");
+  // an angle that rounds to nothing is upright, or level; one of the two measured alone
+  assert.deepEqual(texts(rows(plan, { "navigation.attitude.roll": 0.0004, "navigation.attitude.pitch": -0.0004 }))[0], "Heel: upright, measured. Trim: level, measured.");
+  assert.deepEqual(texts(rows(plan, { "navigation.attitude.roll": 0.1 }))[0], "Heel: 5.7° to starboard, measured. Trim: not known. Her data has no reading of it and masses are not calculated, so she is drawn level.");
+
+  // masses on: what her load gives beside what is measured, and by itself where nothing is
+  const loaded = { ...plan, settings: { ...plan.settings, mass: true } };
+  const { attitude } = vesselFloat(loaded, spec);
+  const degrees = (v: number) => (Math.round(((Math.abs(v) * 180) / Math.PI) * 10) / 10).toFixed(1);
+  const heel = Number(degrees(attitude.heel)) ? `${degrees(attitude.heel)}° to ${attitude.heel < 0 ? "port" : "starboard"}` : "upright";
+  const trim = Number(degrees(attitude.trim)) ? `${degrees(attitude.trim)}° by the ${attitude.trim < 0 ? "stern" : "bow"}` : "level";
+  assert.deepEqual(texts(rows(loaded)), [`Heel: ${heel}, from her load. Her data has no reading of it. Trim: ${trim}, from her load. Her data has no reading of it.`]);
+  assert.deepEqual(texts(rows(loaded, { "navigation.attitude.roll": 0.0559, "navigation.attitude.pitch": 0.014 })), [
+    `Heel: 3.2° to starboard, measured. From her load: ${heel}. Trim: 0.8° by the stern, measured. From her load: ${trim}.`,
+    "How deep she floats is not in her data: the water is drawn through the middle of her length, at the height her load puts it.",
+  ]);
+  // the plan's switch off: the box is unticked, and what is read is still told
+  r = rows({ ...plan, settings: { ...plan.settings, upright: true } }, { "navigation.attitude.roll": 0.0559 });
+  assert.deepEqual([(r[1] as Check).value, texts(r)[0].startsWith("Heel: 3.2° to starboard, measured.")], [false, true]);
+  // in German
+  r = rows(plan, { "navigation.attitude.roll": 0.0559, "navigation.attitude.pitch": 0.014 }, "de");
+  assert.deepEqual([(r[0] as { text: string }).text, (r[1] as Check).label, ...texts(r)], ["Krängung und Trimm", "Krängung und Trimm in 3D zeigen", "Krängung: 3.2° nach Steuerbord, gemessen. Trimm: 0.8° hecklastig, gemessen.", "Wie tief sie eintaucht, steht nicht in ihren Daten: das Wasser wird auf ihrer Konstruktionswasserlinie gezeichnet."]);
 });

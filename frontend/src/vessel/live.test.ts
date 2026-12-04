@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { axes } from "../hull/stability.ts";
 import type { Furniture } from "../model.ts";
 import { EXAMPLE_VESSELS } from "../plans/examples.ts";
 import { FLUID_COLOR, MARINE, RECORDS } from "./components.ts";
-import { shareOf, vesselLive } from "./live.ts";
+import { liquidIn, shareOf, vesselLive, type Solid } from "./live.ts";
 import { vesselScene } from "./meshes.ts";
 import { vesselBuilding } from "./plan.ts";
 
@@ -75,4 +76,62 @@ test("live: a reading is a share, and no reading is none", () => {
   for (const lost of ["unavailable", "unknown", "", " ", "on"]) assert.equal(shareOf(st(lost)), null, `"${lost}"`);
   assert.equal(shareOf(st("unavailable", { signalk_stale: true })), null);
   assert.equal(shareOf(undefined), null);
+});
+
+test("live: what is in a tank is its box cut level with the sea, at the height that holds its share", () => {
+  const box = { x: 2, z: 0.3, w: 1.2, d: 0.6, rotation: 0, y: -0.2, h: 0.4 };
+  const whole = box.w * box.d * box.h;
+  const points = (s: Solid) => Array.from({ length: s.positions.length / 3 }, (_, k) => s.positions.slice(3 * k, 3 * k + 3));
+  // the volume its faces close in, which is right only with every face wound to look outward
+  const volume = (s: Solid) => {
+    const p = points(s);
+    let six = 0;
+    for (let i = 0; i < s.indices.length; i += 3) {
+      const [a, b, c] = [p[s.indices[i]], p[s.indices[i + 1]], p[s.indices[i + 2]]];
+      six += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    return six / 6;
+  };
+  const near = (a: number, b: number, what: string, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} against ${b}`);
+  /** How high the liquid stands up one wall of the box: at this place along one of its own axes. */
+  const reach = (s: Solid, axis: 0 | 2, at: number) => Math.max(...points(s).filter((p) => Math.abs(p[axis] - at) < 1e-9).map((p) => p[1]));
+
+  // she lies level: the box from its bottom up to its share of its height, in the box's own frame
+  const flat = liquidIn(box, 0.25, [0, 1, 0])!;
+  const ys = points(flat).map((p) => p[1]);
+  near(Math.min(...ys), 0, "from its bottom");
+  near(Math.max(...ys), 0.1, "to a quarter of its height");
+  near(volume(flat), 0.25 * whole, "a quarter of the box");
+  assert.deepEqual([Math.min(...points(flat).map((p) => p[0])), Math.max(...points(flat).map((p) => p[0])), Math.min(...points(flat).map((p) => p[2])), Math.max(...points(flat).map((p) => p[2]))], [-0.6, 0.6, -0.3, 0.3]);
+
+  // heeled and trimmed: the same volume, inside the box, and its top one level plane
+  for (const [heel, trim] of [[0.35, 0], [-0.35, 0.1], [0, -0.2], [1, 0.3]])
+    for (const share of [0.02, 0.3, 0.5, 0.97]) {
+      const { up } = axes(heel, trim);
+      const s = liquidIn(box, share, up)!;
+      const what = `heel ${heel}, trim ${trim}, ${share}`;
+      near(volume(s), share * whole, what, 1e-9);
+      for (const p of points(s)) assert.ok(Math.abs(p[0]) <= 0.6 + 1e-9 && p[1] >= -1e-9 && p[1] <= 0.4 + 1e-9 && Math.abs(p[2]) <= 0.3 + 1e-9, `${what}: inside its box`);
+      const heights = points(s).map((p) => p[0] * up[0] + p[1] * up[1] + p[2] * up[2]);
+      assert.ok(heights.filter((h) => Math.abs(h - Math.max(...heights)) < 1e-9).length >= 3, `${what}: its top is level`);
+    }
+  // she lists to starboard: what is in the tank stands higher up its starboard wall than up its port one
+  const listed = liquidIn(box, 0.5, axes(0.2, 0).up)!;
+  assert.ok(reach(listed, 2, 0.3) > 0.2 + 0.05 && reach(listed, 2, -0.3) < 0.2 - 0.05);
+  near(reach(listed, 2, 0.3) - reach(listed, 2, -0.3), 0.6 * Math.tan(0.2), "by her list across its breadth");
+  // down by the bow: higher up its forward wall
+  const bowDown = liquidIn(box, 0.5, axes(0, 0.1).up)!;
+  near(reach(bowDown, 0, 0.6) - reach(bowDown, 0, -0.6), 1.2 * Math.tan(0.1), "by her trim along its length");
+  // a tank turned a quarter lies with its length across her: her list is then along it
+  const turned = liquidIn({ ...box, rotation: 90 }, 0.5, axes(0.2, 0).up)!;
+  near(reach(turned, 0, 0.6) - reach(turned, 0, -0.6), 1.2 * Math.tan(0.2), "a turned tank");
+  near(reach(turned, 2, 0.3), reach(turned, 2, -0.3), "and level across it");
+
+  // nothing in it is nothing drawn; full is the whole box, whatever she does
+  assert.deepEqual([liquidIn(box, 0, [0, 1, 0]), liquidIn(box, Number.NaN, [0, 1, 0])], [null, null]);
+  for (const share of [1, 1.2]) {
+    const full = liquidIn(box, share, axes(0.3, 0.1).up)!;
+    assert.deepEqual([full.positions.length, full.indices.length], [72, 36]);
+    near(volume(full), whole, "the whole box");
+  }
 });
