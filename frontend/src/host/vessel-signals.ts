@@ -15,6 +15,7 @@
 import type { HassEntity } from "../types.ts";
 import { ALARM_STATES, type AlarmState, type PathState, type VesselState } from "../vessel/state.ts";
 import type { SignalSource } from "./types.ts";
+import { detailsFrom } from "./vessel-details.ts";
 
 /** A path's signal: "tanks.fuel.port.currentLevel" is "sensor.sk_tanks_fuel_port_current_level". */
 export function signalId(path: string, domain = "sensor"): string {
@@ -244,5 +245,6 @@ export function vesselSignals(state: VesselState, period = 250): SignalSource {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    details: () => detailsFrom(state),
   };
 }

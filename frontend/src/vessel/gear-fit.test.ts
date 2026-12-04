@@ -5,6 +5,7 @@ import { CRUISER_SHAFTS, CRUISER_STERNDRIVES, CRUISER_VEES, LAUNCH_JETS, LAUNCH_
 import { propellerDiscs, saildriveHub, type GearSpec, type ShaftSpec } from "../hull/gear.ts";
 import { bottomPoint } from "../hull/parts.ts";
 import { examplePlan } from "../plans/examples.ts";
+import { noDetails } from "../wizard/details.ts";
 import { equippedPlan, proposeEquipment } from "../wizard/equipment.ts";
 import { vesselDefaults, vesselPlan } from "../wizard/flow.ts";
 import { HULL_TYPES, hullType } from "../wizard/hulls.ts";
@@ -351,7 +352,7 @@ test("gear fit: the catalogue's hulls with gear and the example cruiser carry wh
   const proposed = (type: string, example: string, engines: number, kw: number, wants: GearWants) => {
     const t = hullType(type)!;
     const spec = { ...t.recipe(t.measures), hull: { shipd: SHIPD_EXAMPLES.find((e) => e.name === example)!.bodies[0].vector } };
-    const details = { tanks: [], batteries: [], engines: Array.from({ length: engines }, (_, i) => ({ id: `e${i}`, kind: "inboard" as const, power: kw * 1000 })) };
+    const details = { ...noDetails(), engines: Array.from({ length: engines }, (_, i) => ({ id: `e${i}`, kind: "inboard" as const, power: kw * 1000 })) };
     const plan = equippedPlan(spec, proposeEquipment(details, spec));
     const gear = proposeGear(plan.vessel, enginesOf(plan), wants);
     assert.deepEqual(gearCheck({ ...plan.vessel, gear }), [], example);

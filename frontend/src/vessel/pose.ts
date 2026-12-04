@@ -23,7 +23,7 @@ import type { Floor, Furniture } from "../model.ts";
 import type { HassEntity } from "../types.ts";
 import { SLOT } from "./components.ts";
 import { ownRudder } from "./gear-check.ts";
-import { words } from "./link.ts";
+import { endSaid, propulsionKind } from "./keys.ts";
 import { vesselShells } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
@@ -171,8 +171,6 @@ export function herData(building: unknown, states: Record<string, Pick<HassEntit
   };
 }
 
-/** The end of her a thruster's key says: 1 for her bow, -1 for her stern, 0 for neither. */
-const endSaid = (thing: string): number => (words(thing).includes("bow") ? 1 : words(thing).some((w) => w === "stern" || w === "aft") ? -1 : 0);
 
 /**
  * Which thing of her data each thruster of her recipe is, by the thruster's place in its list. Her data names its
@@ -190,7 +188,7 @@ function thrusterThings(spec: VesselSpec, data: HerData): Map<number, string> {
   if (!tunnels.length) return out;
   const things = data
     .things("propulsion")
-    .filter((thing) => words(thing).some((w) => /^thrusters?$/.test(w)))
+    .filter((thing) => propulsionKind(thing) === "thruster")
     .sort((a, b) => endSaid(b) - endSaid(a));
   const taken = new Set<string>();
   const take = (tunnel: (typeof tunnels)[number], fits: (said: number) => boolean) => {

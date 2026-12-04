@@ -15,6 +15,7 @@ import type { Floor, Furniture } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
 import type { HassEntity } from "../types.ts";
 import { SLOT_READING, recordOf, slotsOf, type ComponentRecord } from "./components.ts";
+import { propulsionKind, sideSaid } from "./keys.ts";
 
 export interface Link {
   floor: string;
@@ -36,25 +37,12 @@ type States = Record<string, Pick<HassEntity, "attributes"> | undefined>;
 /** What of her data an item can be linked to: a tank with a level, what says whether it runs, a battery with its charge or its current. */
 const THING = /^(?:(tanks\.[^.]+\.[^.]+)\.currentLevel|(propulsion\.[^.]+)|(electrical\.batteries\.[^.]+)\.(?:capacity\.stateOfCharge|current))$/;
 
-/** The words of a thing's own key: "bowThruster" is bow and thruster, "engine_port" engine and port. */
-export const words = (thing: string): string[] =>
-  thing
-    .slice(thing.lastIndexOf(".") + 1)
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z]+/);
-/** The side a key says: -1 for port, 1 for starboard, 0 for neither. */
-const sideSaid = (thing: string): number => (words(thing).includes("port") ? -1 : words(thing).some((w) => w === "starboard" || w === "stbd") ? 1 : 0);
-const says = (thing: string, what: RegExp): boolean => words(thing).some((w) => what.test(w));
-const GENERATOR = /^gen(erator|set)?$/;
-const THRUSTER = /^thrusters?$/;
-
 /** Whether a thing of her data is of the kind an item is. */
 function fits(record: ComponentRecord, thing: string): boolean {
   if (record.kind === "tank") return thing.startsWith(`${record.path}.`);
   if (record.kind === "battery") return thing.startsWith("electrical.batteries.");
   if (!thing.startsWith("propulsion.")) return false;
-  return record.kind === "generator" ? says(thing, GENERATOR) : !says(thing, GENERATOR) && !says(thing, THRUSTER);
+  return propulsionKind(thing) === (record.kind === "generator" ? "generator" : "engine");
 }
 
 /**

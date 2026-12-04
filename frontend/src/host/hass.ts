@@ -87,6 +87,11 @@ export async function createHass(options: HostOptions): Promise<HassHandle> {
         if (!pack?.module || !code) throw { code: "not_found", message: "Module not found" };
         return { code, release: pack.release ?? 1, api: pack.module.api };
       }
+      // what the boat behind the signals says of herself (vessel-details.ts); a source that is no boat's data has
+      // none, and the editor then does not offer to read it
+      case "axonometra/vessel/details":
+        if (!signals?.details) throw unsupported(msg.type);
+        return signals.details();
       // the upstream author's shop is not connected (upstream.ts); the engine reads this as "no key"
       case "axonometra/license/get":
         return { instance: "", active: false, key_hint: null, licensee: null, checked_at: null, error: null, shop_url: "", packs: [] };

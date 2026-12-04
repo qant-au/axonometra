@@ -5,6 +5,7 @@
 import type { Building } from "../model.ts";
 import type { FurniturePack } from "../packs.ts";
 import type { HassEntity } from "../types.ts";
+import type { VesselDetails } from "../wizard/details.ts";
 
 /** Where the plan and its pictures live. */
 export interface PlanStore {
@@ -43,6 +44,11 @@ export interface SignalSource {
   subscribe(listener: () => void): () => void;
   /** A command from the plan (a tap on a light, a slider). Absent: the source is read-only. */
   act?(domain: string, service: string, data: Record<string, unknown>): Promise<void>;
+  /**
+   * What the source's boat says of herself: her measures and what she carries (vessel-details.ts), for the editor
+   * to read into her plan. Absent: the source is no boat's data, and the editor does not offer to read it.
+   */
+  details?(): VesselDetails;
 }
 
 export interface HostOptions {
