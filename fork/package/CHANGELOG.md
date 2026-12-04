@@ -120,6 +120,8 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   view draws both so, a sonar travelling at its maker's rate. The house settings have a "Draft" section
   with both switches: her draft now, with everything up, against the draft stated, and with everything
   down. The outboards on her plan now count in her draft; before, it was her hull's and her gear's alone.
+- `docs/vessel-live.md` lists every Signal K path the planner reads of a boat and what each shows, what is
+  shown without being measured, what is in her data and not shown, and what a lost reading does to each part.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

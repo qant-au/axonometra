@@ -187,6 +187,10 @@ against the newest timestamp in the stream, so a browser whose clock differs fro
 A reading with no timeout in its metadata that stops arriving cannot be told from one that has not changed,
 and keeps its last value.
 
+Every path the planner reads of a boat, what each shows, what is shown without being measured and what is
+in her data and not shown are listed in
+[A Boat's Live Data](https://github.com/qant-au/axonometra/blob/main/docs/vessel-live.md).
+
 ## A host of your own
 
 `mountAxonometra` is built on `createHass(options)`, which answers the engine's calls from a store and a signal
