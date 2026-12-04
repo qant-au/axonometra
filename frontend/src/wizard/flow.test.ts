@@ -118,7 +118,8 @@ test("first run: an engine is the library's of its power; with none given the sm
   assert.equal(item({ kind: "outboard", power: 300000 }), "outboard_221kw");
   assert.equal(item({ kind: "inboard", power: 80000 }), "inboard_59kw");
   assert.equal(item({ kind: "sterndrive", power: 200000 }), "inboard_235kw", "a sterndrive's engine stands in her");
-  assert.equal(item({}), "outboard_147kw", "an engine of unknown kind is an outboard; her transom is cut for the extra-long shaft");
+  assert.equal(item({}), "inboard_21kw", "an engine of no stated kind is no outboard: it stands in her");
+  assert.equal(item({ kind: "outboard" }), "outboard_147kw", "her transom is cut for the extra-long shaft");
   assert.equal(item({ kind: "outboard" }, 0.5), "outboard_37kw", "the long shaft");
   assert.equal(item({ kind: "outboard" }, 0.38), "outboard_37kw", "the library has no outboard on the short shaft: the nearest");
   assert.equal(item({ kind: "inboard" }), "inboard_21kw");

@@ -31,10 +31,11 @@ const shaft = (height: number) => Object.values(SHAFT).reduce((best, s) => (Math
 
 /**
  * The library's engine for one of hers: of the power she gives, the nearest. Where she gives none it is the smallest
- * of its kind, and of the outboards the smallest on the shaft her transom is cut for.
+ * of its kind, and of the outboards the smallest on the shaft her transom is cut for. An engine is an outboard only
+ * where she says so: one of no stated kind stands in her.
  */
 export function engineItem(e: EngineDetails, spec: VesselSpec): string {
-  const outboard = e.kind === "outboard" || !e.kind;
+  const outboard = e.kind === "outboard";
   const classes = Object.keys(RECORDS)
     .filter((id) => RECORDS[id].kind === "engine" && (RECORDS[id].mount === "transom") === outboard)
     .sort((a, b) => power(a) - power(b));

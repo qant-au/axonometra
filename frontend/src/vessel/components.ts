@@ -33,8 +33,13 @@ export interface ComponentRecord {
   clamp?: [number, number];
   /** An outboard: the transom height its maker gives for its shaft (m). */
   transom?: number;
-  /** An engine: its box as it comes (m), its length, breadth and height. The pack takes it from here, and so does a plan that is given its engines (wizard/equipment.ts). */
+  /**
+   * An engine, a generator or a battery: its box as it comes (m), its length, breadth and height. The pack takes it
+   * from here, and so does a plan that is given what she carries (wizard/equipment.ts, place.ts).
+   */
   size?: [number, number, number];
+  /** A battery: what it holds as its maker rates it (J), its ampere-hours at its nominal voltage. */
+  energy?: number;
   /** A gyro stabiliser: the heaviest boat its maker gives it (kg). */
   boat?: number;
   /** Where a boat's data reports it: the Signal K group its own key goes under. */
@@ -83,13 +88,16 @@ export const SLOT_READING: Record<string, string> = { [SLOT.level]: ".currentLev
  */
 export const OUTBOARD_TILT = 70;
 
+/** A tank as it comes from the library (m): 100 litres. It is resized to what it holds, and its capacity is its box's volume. */
+export const TANK_SIZE: [number, number, number] = [1, 0.5, 0.2];
+
 /** What a tank's contents are drawn in (sRGB): the colour its frame has in the library. */
 export const FLUID_COLOR: Record<Fluid, number> = { diesel: 0xb03a2e, petrol: 0xd98a1f, freshWater: 0x2f7fc1, greyWater: 0x8a949e, blackWater: 0x3a3f45 };
 
 /**
  * The records, by the item's id in the pack. An item's size is in the pack, from the same source as its mass here; an
- * engine's is here. Made in one call marked as free of side effects, so a bundle that asks for none of it carries none
- * of it.
+ * engine's, a generator's and a battery's are here. Made in one call marked as free of side effects, so a bundle that
+ * asks for none of it carries none of it.
  */
 export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
   const tank = (fluid: Fluid, path: string): ComponentRecord => ({ kind: "tank", fluid, path });
@@ -109,8 +117,10 @@ export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
   });
   /** An inboard with its gear, from its maker's overall length, breadth and height (mm). */
   const inboard = (mass: number, [length, breadth, height]: [number, number, number]): ComponentRecord => ({ kind: "engine", mount: "bed", mass, size: [m(length), m(breadth), m(height)], path: "propulsion" });
-  const generator = (mass: number): ComponentRecord => ({ kind: "generator", mount: "bed", mass });
-  const battery = (mass: number): ComponentRecord => ({ kind: "battery", mass, path: "electrical.batteries" });
+  type Size = [number, number, number];
+  const generator = (mass: number, size: Size): ComponentRecord => ({ kind: "generator", mount: "bed", mass, size });
+  /** A battery of so many ampere-hours at its nominal voltage. */
+  const battery = (mass: number, size: Size, ah: number, volts = 12): ComponentRecord => ({ kind: "battery", mass, size, energy: ah * volts * 3600, path: "electrical.batteries" });
   /** A gyro stabiliser on its bed, and the boat weight its maker gives it in short tons of 2000 lb (907.18474 kg). */
   const gyro = (mass: number, tons: number): ComponentRecord => ({ kind: "stabiliser", mount: "bed", mass, boat: Math.round(tons * 907.18474) });
   const safety = (mass: number): ComponentRecord => ({ kind: "safety", mass });
@@ -144,13 +154,13 @@ export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
     inboard_110kw: inboard(388, [1151, 755, 772]),
     inboard_235kw: inboard(487, [1340, 880, 766]),
 
-    // Generator sets in their sound shields, by their output at 50 Hz.
+    // Generator sets in their sound shields, by their output at 50 Hz, each with its maker's size in the shield.
     // Cummins Onan QD 4/5 kW (MDKBH), brochure of October 2021: 166 kg.
     // Northern Lights M773LW3GN (northern-lights.com/m773lw3g): 244 kg dry and 19.5 kg of enclosure.
     // Cummins Onan QD 17/21.5 kW (MDKDR), flyer of October 2021: 422 kg.
-    generator_4kw: generator(166),
-    generator_7kw: generator(263.5),
-    generator_17kw: generator(422),
+    generator_4kw: generator(166, [0.662, 0.511, 0.524]),
+    generator_7kw: generator(263.5, [0.888, 0.559, 0.617]),
+    generator_17kw: generator(422, [1.127, 0.602, 0.698]),
 
     // Gyro stabilisers, by the angular momentum of their flywheels: Seakeeper 1, 3, 6 and 10 (seakeeper.com, each
     // model's page and its "Technical Specifications"): 166, 249, 395 and 584 kg, and "Boat Weight: Up to" about 5.5,
@@ -163,12 +173,13 @@ export const RECORDS: Record<string, ComponentRecord> = /* @__PURE__ */ (() => {
 
     // Batteries, 12 V. Lifeline GPL-31T, 105 Ah: 29 kg, and GPL-4DL, 210 Ah: 56.2 kg (lifelinebatteries.com).
     // Victron Lithium Smart 12,8 V 100 Ah: 14 kg (victronenergy.com, data sheet). A bank is that many of the 105 Ah
-    // battery side by side; what holds them is not weighed.
-    battery_agm_105ah: battery(29),
-    battery_agm_210ah: battery(56.2),
-    battery_lfp_100ah: battery(14),
-    battery_bank_2: battery(58),
-    battery_bank_4: battery(116),
+    // battery side by side; what holds them is not weighed. Each with its maker's size, and what it holds at its
+    // nominal voltage: 12 V, the lithium battery 12.8 V.
+    battery_agm_105ah: battery(29, [0.328, 0.171, 0.236], 105),
+    battery_agm_210ah: battery(56.2, [0.527, 0.221, 0.22], 210),
+    battery_lfp_100ah: battery(14, [0.321, 0.152, 0.197], 100, 12.8),
+    battery_bank_2: battery(58, [0.328, 0.342, 0.236], 210),
+    battery_bank_4: battery(116, [0.656, 0.342, 0.236], 420),
 
     // Life rafts packed in their canisters: Ocean Safety Ocean ISO, under 24 hours (data sheet V3): 30, 37 and 40.5 kg.
     life_raft_4: safety(30),

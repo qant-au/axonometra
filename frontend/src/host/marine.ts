@@ -8,7 +8,7 @@
 
 import type { PackSlot } from "../live-parts.ts";
 import type { FurniturePack, PackItem, PackPart } from "../packs.ts";
-import { FLUID_COLOR, MARINE_PACK, RECORDS, SLOT, type Fluid } from "../vessel/components.ts";
+import { FLUID_COLOR, MARINE_PACK, RECORDS, SLOT, TANK_SIZE, type Fluid } from "../vessel/components.ts";
 
 type More = Partial<PackPart>;
 const part = (shape: PackPart["shape"]) => (x: number, z: number, w: number, d: number, y: number, h: number, color: string, more: More = {}): PackPart => ({ shape, x, z, w, d, y, h, color, ...more });
@@ -78,8 +78,8 @@ const tank = (fluid: Fluid): PackPart[] => {
     cyl(-0.3, 0, 0.1, 0.2, 0.95, 0.05, "dark", { fix: "wdh", ...light(SLOT.level) }),
   ];
 };
-/** A tank as it comes from the library: 100 litres. */
-const TANK: [number, number, number] = [1, 0.5, 0.2];
+/** A tank as it comes from the library (vessel/components.ts). */
+const TANK = TANK_SIZE;
 
 // ——— engines ———
 
@@ -240,11 +240,11 @@ const items: PackItem[] = [
     ["engine", "motor", "diesel", "inboard"],
     ["21", "59", "110", "235"].map((kw): Entry => ({ id: `inboard_${kw}kw`, en: "Inboard Diesel", de: "Einbaudiesel", variant: `${kw} kW`, size: RECORDS[`inboard_${kw}kw`].size!, parts: INBOARD, slots: [RUNNING] })),
   ),
-  // The makers' sizes in the shield: Cummins Onan's two, and Northern Lights' between them.
+  // Their boxes are the makers' sizes in the shield (vessel/components.ts).
   ...family("generator", "energy", ["generator", "genset", "power"], [
-    { id: "generator_4kw", en: "Generator", de: "Generator", variant: "4 kW", size: [0.662, 0.511, 0.524], parts: GENERATOR, slots: [RUNNING] },
-    { id: "generator_7kw", en: "Generator", de: "Generator", variant: "7 kW", size: [0.888, 0.559, 0.617], parts: GENERATOR, slots: [RUNNING] },
-    { id: "generator_17kw", en: "Generator", de: "Generator", variant: "17 kW", size: [1.127, 0.602, 0.698], parts: GENERATOR, slots: [RUNNING] },
+    { id: "generator_4kw", en: "Generator", de: "Generator", variant: "4 kW", size: RECORDS.generator_4kw.size!, parts: GENERATOR, slots: [RUNNING] },
+    { id: "generator_7kw", en: "Generator", de: "Generator", variant: "7 kW", size: RECORDS.generator_7kw.size!, parts: GENERATOR, slots: [RUNNING] },
+    { id: "generator_17kw", en: "Generator", de: "Generator", variant: "17 kW", size: RECORDS.generator_17kw.size!, parts: GENERATOR, slots: [RUNNING] },
   ]),
   ...family(
     "gyro",
@@ -260,13 +260,13 @@ const items: PackItem[] = [
     ).map(([nms, size]): Entry => ({ id: `gyro_${nms}nms`, en: "Gyro Stabiliser", de: "Kreiselstabilisator", variant: `${nms} N·m·s`, size: [...size], parts: GYRO })),
   ),
   ...family("battery", "energy", ["battery", "power", "12 V"], [
-    { id: "battery_agm_105ah", en: "Battery", de: "Batterie", variant: "AGM 105 Ah", size: [0.328, 0.171, 0.236], parts: batteries(1, 1), slots: [CHARGE, CHARGING] },
-    { id: "battery_agm_210ah", en: "Battery", de: "Batterie", variant: "AGM 210 Ah", size: [0.527, 0.221, 0.22], parts: batteries(1, 1), slots: [CHARGE, CHARGING] },
-    { id: "battery_lfp_100ah", en: "Battery", de: "Batterie", variant: "LiFePO4 100 Ah", size: [0.321, 0.152, 0.197], parts: batteries(1, 1, "#1f5fa8"), slots: [CHARGE, CHARGING] },
+    { id: "battery_agm_105ah", en: "Battery", de: "Batterie", size: RECORDS.battery_agm_105ah.size!, variant: "AGM 105 Ah", parts: batteries(1, 1), slots: [CHARGE, CHARGING] },
+    { id: "battery_agm_210ah", en: "Battery", de: "Batterie", size: RECORDS.battery_agm_210ah.size!, variant: "AGM 210 Ah", parts: batteries(1, 1), slots: [CHARGE, CHARGING] },
+    { id: "battery_lfp_100ah", en: "Battery", de: "Batterie", size: RECORDS.battery_lfp_100ah.size!, variant: "LiFePO4 100 Ah", parts: batteries(1, 1, "#1f5fa8"), slots: [CHARGE, CHARGING] },
   ]),
   ...family("battery_bank", "energy", ["battery", "bank", "power", "12 V"], [
-    { id: "battery_bank_2", en: "Battery Bank", de: "Batteriebank", variant: "2 × 105 Ah", size: [0.328, 0.342, 0.236], parts: batteries(1, 2), slots: [CHARGE, CHARGING] },
-    { id: "battery_bank_4", en: "Battery Bank", de: "Batteriebank", variant: "4 × 105 Ah", size: [0.656, 0.342, 0.236], parts: batteries(2, 2), slots: [CHARGE, CHARGING] },
+    { id: "battery_bank_2", en: "Battery Bank", de: "Batteriebank", size: RECORDS.battery_bank_2.size!, variant: "2 × 105 Ah", parts: batteries(1, 2), slots: [CHARGE, CHARGING] },
+    { id: "battery_bank_4", en: "Battery Bank", de: "Batteriebank", size: RECORDS.battery_bank_4.size!, variant: "4 × 105 Ah", parts: batteries(2, 2), slots: [CHARGE, CHARGING] },
   ]),
 
   ...family("life_raft", "household", ["safety", "life raft", "liferaft"], [
