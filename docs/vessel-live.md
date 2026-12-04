@@ -147,7 +147,7 @@ those are told by the words of their keys. That is the planner's own reading.
 | A battery | The one nearest its capacity, else the smallest |
 | A thruster that does not say it is at her stern | Her gear is proposed with a bow thruster; with two such, or with one at her stern as well, it is proposed with both |
 | Stabiliser fins | Her gear is proposed with a pair, or with two pairs where her data has four |
-| A thruster at her stern alone, a gyro, a stabiliser that does not say what it is | Named and not drawn. So are thrusters and fins on a boat with more than one hull |
+| A thruster at her stern alone, a gyro, a stabiliser that does not say what it is | Named and not drawn. So are thrusters and fins on a boat with more than one hull, and a thruster or a fin her hull has no place for: what the gear check finds fault with is left off the proposal, and her gear is asked for no more than a proposal gives her |
 | A space | Listed. No room is drawn for it |
 | Her measures | Shown beside the length of her plan's hull and what it displaces as drawn. Her hull is not changed to them, and her name is not written |
 

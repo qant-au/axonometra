@@ -439,15 +439,33 @@ export function readHerData(building: unknown, spec: VesselSpec, details: Vessel
   skipped.push(...details.stabilisers.filter((s) => !mono || s.kind !== "fins").map(path));
   if (mono && fins.length && (has.fins ?? 0) < (fins.length < 4 ? 2 : 4)) wants.fins = fins.length < 4 ? 2 : 4;
 
-  const changes = placing.added.length + placing.moved.length + links.length + Object.keys(wants).length > 0;
-  let vessel = spec;
-  if (changes) {
-    const after = { floors: structuredClone(floors) };
-    land(after, placing);
-    vessel = placing.outboards === undefined ? spec : { ...spec, outboards: placing.outboards };
-    vessel = { ...vessel, gear: proposeAgain(vessel, enginesOf(after), wants) };
+  const after = { floors: structuredClone(floors) };
+  land(after, placing);
+  const hung = placing.outboards === undefined ? spec : { ...spec, outboards: placing.outboards };
+  const propose = () => proposeAgain(hung, enginesOf(after), wants);
+  // a thruster or a fin the gear check finds fault with is left off what is proposed (gear-fit.ts). What her hull
+  // has no place for is not asked of her gear, or it would be asked again at every reading: it is named instead
+  let gear = wants.thrusters || wants.fins ? propose() : undefined;
+  if (gear) {
+    const got = gearWants(gear);
+    const count = (t?: "bow" | "both") => (t === "both" ? 2 : t ? 1 : 0);
+    const [tunnels, had] = [Math.max(count(got.thrusters), count(has.thrusters)), count(has.thrusters)];
+    if (wants.thrusters && tunnels < count(wants.thrusters)) {
+      skipped.push(...[...bow, ...details.thrusters.filter((t) => t.at === "stern")].slice(tunnels).map(path));
+      if (tunnels > had) wants.thrusters = "bow";
+      else delete wants.thrusters;
+      gear = undefined;
+    }
+    const fitted = Math.max(got.fins ?? 0, has.fins ?? 0);
+    if (wants.fins && fitted < wants.fins) {
+      skipped.push(...fins.slice(fitted).map(path));
+      if (fitted > (has.fins ?? 0)) wants.fins = 2;
+      else delete wants.fins;
+      gear = undefined;
+    }
   }
-  return { details, chosen, here, placing, links, wants, skipped, vessel, changes };
+  const changes = placing.added.length + placing.moved.length + links.length + Object.keys(wants).length > 0;
+  return { details, chosen, here, placing, links, wants, skipped, vessel: changes ? { ...hung, gear: gear ?? propose() } : spec, changes };
 }
 
 /** Make a reading's changes to a plan (one change of the plan, made on the editor's copy of it). */

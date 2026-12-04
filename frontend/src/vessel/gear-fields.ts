@@ -455,7 +455,7 @@ export function readFields(reading: Reading | null, building: unknown, spec: Ves
   if (!reading) return [...out, { kind: "button", label: t.open, onTap: on.read }];
   const { details, chosen, placing } = reading;
   const say = (text: string, values: Record<string, string | number> = {}) => void out.push({ kind: "text", text: fill(text, values) });
-  const called = new Map(chosen.map((c) => [c.thing, c.name ?? c.thing]));
+  const called = new Map([...chosen.map((c) => [c.thing, c.name] as const), ...[...details.thrusters, ...details.stabilisers].map((s) => [s.path ?? s.id, s.name] as const)].map(([thing, as]) => [thing, as ?? thing]));
   const list = (things: readonly string[]) => things.map((thing) => called.get(thing) ?? thing).join(", ");
 
   const measures = (["length", "beam", "draft", "airHeight"] as const).flatMap((k) => {
@@ -491,7 +491,7 @@ export function readFields(reading: Reading | null, building: unknown, spec: Ves
   if (unplaced.length) say(t.left, { list: list(unplaced) });
   if (reading.wants.thrusters) say(t.thrusters[reading.wants.thrusters]);
   if (reading.wants.fins) say(t.fins, { n: reading.wants.fins });
-  if (reading.skipped.length) say(t.skipped, { list: reading.skipped.join(", ") });
+  if (reading.skipped.length) say(t.skipped, { list: list(reading.skipped) });
   if (reading.changes) {
     say(t.gear);
     out.push({ kind: "button", primary: true, label: t.apply, onTap: on.apply });

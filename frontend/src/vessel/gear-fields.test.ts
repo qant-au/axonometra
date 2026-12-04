@@ -300,7 +300,7 @@ test("read fields: the button that asks; then the report of a reading before any
     generators: [{ id: "generator1", path: "propulsion.generator1", power: 9000 }],
     batteries: [{ id: "house", path: "electrical.batteries.house" }],
     thrusters: [{ id: "bowThruster", path: "propulsion.bowThruster", at: "bow" }],
-    stabilisers: [{ id: "gyro", kind: "gyro" }],
+    stabilisers: [{ id: "gyro", kind: "gyro", name: "Gyro Aft" }],
   };
   const reading = readHerData(plan, plan.vessel, details, {});
   const rows = readFields(reading, plan, plan.vessel, "en", name, on);
@@ -325,7 +325,7 @@ test("read fields: the button that asks; then the report of a reading before any
     "No power or capacity in her data, so the smallest of its kind: propulsion.port, propulsion.starboard, electrical.batteries.house.",
     "Nothing in the library for it, left off: tanks.liveWell.well.",
     "Her data has a thruster: her gear is proposed with one at her bow.",
-    "In her data and not drawn: gyro.",
+    "In her data and not drawn: Gyro Aft.",
     "Her gear is proposed again for what she then carries.",
   ]);
   // the gallon is chosen under the line that names the tanks in gallons, and the change is made by the one primary button
@@ -349,7 +349,7 @@ test("read fields: the button that asks; then the report of a reading before any
   assert.deepEqual(texts(after).slice(2), [
     "On her plan already: Port Fuel, tanks.fuel.starboard, tanks.freshWater.main, propulsion.port, propulsion.starboard, propulsion.generator1, electrical.batteries.house.",
     "Nothing in the library for it, left off: tanks.liveWell.well.",
-    "In her data and not drawn: gyro.",
+    "In her data and not drawn: Gyro Aft.",
     "Nothing to add or to link.",
   ]);
   assert.deepEqual(after.flatMap((f) => (f.kind === "button" ? [f.label] : [])), ["Close"]);

@@ -4,8 +4,9 @@
 
 import { hydrostatics, type Hydrostatics } from "../hull/hydrostatics.ts";
 import { openBodies } from "../hull/open.ts";
-import { bottomPoint } from "../hull/parts.ts";
-import { bodyRange, halfAt, sheerAt } from "../hull/sections.ts";
+import { bottomOn } from "../hull/parts.ts";
+import { bodyRange, halfAt, sectionAt, sheerAt } from "../hull/sections.ts";
+import type { Section } from "../hull/types.ts";
 import type { Floor, Furniture } from "../model.ts";
 import { recordOf, type ComponentRecord } from "./components.ts";
 import type { Mount } from "../hull/open.ts";
@@ -68,13 +69,25 @@ export function insideHull(shell: Shell, b: Box): boolean {
 }
 
 /**
+ * The sections taken of a placer's hulls, by where along her: it tries thousands of places over the same stations,
+ * and taking a section is most of the work of bedding a box. Kept for as long as the placer's own shells are.
+ */
+const SECTIONS = new WeakMap<Shell, Map<number, Section | null>>();
+
+/**
  * The height that beds a box on her bottom: the lowest its base can be with every point of its footprint on or above
  * the inside of the plating. Null where she is never as wide as the box, or the box reaches past her ends.
  */
 export function bedHeight(shell: Shell, b: Box): number | null {
   let bed = -Infinity;
+  const kept = SECTIONS.get(shell);
   for (const [x, z] of footprint(b)) {
-    const p = bottomPoint(shell.open.inner, x, z - shell.center);
+    let s = kept?.get(x);
+    if (s === undefined) {
+      s = sectionAt(shell.open.inner, x);
+      kept?.set(x, s);
+    }
+    const p = s && bottomOn(shell.open.inner, s, z - shell.center);
     if (!p) return null;
     bed = Math.max(bed, p.point[1]);
   }
@@ -250,7 +263,9 @@ export function vesselCheck(building: unknown, spec: VesselSpec): Finding[] {
  * that is given its place is `add`ed, and the next is held against it too. An outboard on a mount is not placed here.
  */
 export function placer(building: unknown, spec: VesselSpec): { lift(floor: Floor, item: Furniture): number | null; add(floor: Floor, item: Furniture): void } {
-  const shells = vesselShells(spec);
+  // her shells as this placer's own, so that the sections kept of them go when it does
+  const shells = vesselShells(spec).map((shell): Shell => ({ ...shell }));
+  for (const shell of shells) SECTIONS.set(shell, new Map());
   const reach: Box[] = [];
   const at = (floor: Floor, item: Furniture): Placed | null => {
     const record = recordOf(item.type);

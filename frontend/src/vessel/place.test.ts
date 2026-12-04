@@ -468,6 +468,34 @@ test("her gear is asked for the thrusters and fins her data has and she has not,
   assert.deepEqual([r.wants, r.skipped, r.changes], [{}, ["propulsion.bowThruster", "stabiliser"], false]);
 });
 
+test("her gear is asked for no more than a proposal gives her: a thruster or a fin her hull has no place for is named, and read again nothing is asked", () => {
+  type Plan = Building & { vessel: VesselSpec };
+  const thrusters = [
+    { id: "bowThruster", path: "propulsion.bowThruster", at: "bow" as const },
+    { id: "sternThruster", path: "propulsion.sternThruster", at: "stern" as const },
+  ];
+  // the example cruiser has a thruster at her bow, and a proposal gives her none at her stern: that much is the premise
+  const cruiser = examplePlan("planing-cruiser-12m").building as Plan;
+  assert.equal(cruiser.vessel.gear?.thrusters?.length, 1);
+  assert.equal(proposeAgain(cruiser.vessel, enginesOf(cruiser), { thrusters: "both" }).thrusters?.length, 1);
+  let r = readHerData(cruiser, cruiser.vessel, details({ thrusters }), {});
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{}, ["propulsion.sternThruster"], false]);
+  assert.equal(r.vessel, cruiser.vessel);
+
+  // the example open boat has neither, and a proposal gives her one thruster and no fin
+  const open = examplePlan("fishing-boat-6.5m").building as Plan;
+  assert.deepEqual([open.vessel.gear?.thrusters, open.vessel.gear?.fins], [undefined, undefined]);
+  const hers = details({ thrusters, stabilisers: [{ id: "stabiliser", kind: "fins" }] });
+  r = readHerData(open, open.vessel, hers, {});
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{ thrusters: "bow" }, ["propulsion.sternThruster", "stabiliser"], true]);
+  assert.deepEqual([r.vessel.gear?.thrusters?.length, r.vessel.gear?.fins], [1, undefined]);
+  const next = structuredClone(open);
+  applyReading(next, r);
+  r = readHerData(next, next.vessel, hers, {});
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{}, ["propulsion.sternThruster", "stabiliser"], false]);
+  assert.equal(r.vessel, next.vessel);
+});
+
 test("what the library has no item for, and what has no place, are left off and named, the first before the second", () => {
   const { plan, spec, details: d } = boat("open");
   const reading = readHerData(plan, spec, { ...d, tanks: [...d.tanks, tank("freshWater", "huge", 1.2), tank("liveWell", "well", 0.05)] }, {});
