@@ -20,17 +20,21 @@
   <body>
     <div id="plan"></div>
     <script type="module">
-      // The planner on its own: the plans are kept in this browser, and there is no live data.
+      // The planner on its own: the plans are kept in this browser, and there is no live data unless a server is named.
       // With no plan named it opens on the start page: a new plan, which is named and kept at its first save, or one
       // of the plans saved here ("Open Existing"). ?plan=<name> opens that plan, and the address follows the plan
       // being worked on. ?fresh starts an empty one in memory (nothing kept); ?ha shows the parts that need a Home
       // Assistant behind the host (off by default: there is none here); ?example=<name> opens one of the example
       // plans in memory (frontend/src/plans/examples.ts). The marine library (frontend/src/host/marine.ts) is a
       // furniture pack this page has built in, fetched when the planner first asks for its packs.
-      import { browserPlans, memoryStore, mountAxonometra } from "./axonometra-host.js";
+      // ?signalk=<server> follows that Signal K server's stream for its own vessel (http://localhost:3000) and gives
+      // her readings to the plan as signals (frontend/src/host/vessel-signals.ts). The address carries no token: a
+      // server with security on is for an embedding page of its own, which can keep one.
+      import { browserPlans, memoryStore, mountAxonometra, signalK, vesselSignals } from "./axonometra-host.js";
 
       const params = new URLSearchParams(location.search);
       const example = params.get("example");
+      const server = params.get("signalk");
       const memory = example ? memoryStore({ building: (await import("./axonometra-plans.js")).examplePlan(example).building }) : params.has("fresh") ? memoryStore() : null;
       const kept = browserPlans(params.get("plan"), (name) => {
         params.set("plan", name);
@@ -40,6 +44,7 @@
       window.axonometra = await mountAxonometra(document.querySelector("#plan"), {
         ...(memory ? { store: memory } : kept),
         packs: async () => [(await import("./axonometra-marine.js")).MARINE_LIBRARY],
+        signals: server ? vesselSignals(signalK({ url: server })) : undefined,
         language: params.get("lang") ?? undefined,
         homeAssistant: params.has("ha"),
       });

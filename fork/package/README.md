@@ -150,6 +150,37 @@ boat.subscribe((changed) => {
 `self()` is the boat's context on the server, from its hello. `vesselStore()` is the same state without a
 connection, for a source of your own: give it Signal K deltas with `apply(delta)`.
 
+### Her readings as the plan's live data
+
+`vesselSignals(boat)` gives a vessel's state to the planner as its signal source. Each Signal K path is one
+signal, named like an entity, so that a link from the plan to it is cleared by a shareable export as any
+other link is.
+
+```js
+import { mountAxonometra, signalK, vesselSignals } from "@axonometra/editor";
+
+const boat = signalK({ url: "http://localhost:3000" });
+await mountAxonometra(target, { store, signals: vesselSignals(boat) });
+```
+
+| Her data | Its signal |
+|---|---|
+| `tanks.fuel.port.currentLevel` | `sensor.sk_tanks_fuel_port_current_level`, which is `signalId(path)` |
+| `navigation.attitude`, an object | One for each plain part: `sensor.sk_navigation_attitude_roll` |
+| A tank with a volume and a capacity and no level | Its level under the name above, worked out from the two |
+| `propulsion.port.state`, or its `revolutions` where there is no state | `binary_sensor.sk_propulsion_port_running`, which is `runningId("propulsion.port")`: `on`, `off`, or `problem` for Signal K's "unusable" |
+
+A number's state is in the SI units Signal K sends, except a ratio, which is a percentage. A signal's
+attributes carry `signalk_path`, `signalk_value` (the SI reading), `signalk_units` and `signalk_zone` (the
+alarm state of the zone it is in). Changes are gathered and told at most four times a second, and a reading
+sent again unchanged tells nobody.
+
+A reading that is lost has the state `unavailable` and no value: one the server has timed out, every reading
+while the connection is down, and one older than the `timeout` its metadata gives. That age is measured
+against the newest timestamp in the stream, so a browser whose clock differs from the server's reads the same.
+A reading with no timeout in its metadata that stops arriving cannot be told from one that has not changed,
+and keeps its last value.
+
 ## A host of your own
 
 `mountAxonometra` is built on `createHass(options)`, which answers the engine's calls from a store and a signal

@@ -2,7 +2,7 @@
 // dist/npm/types with skipLibCheck off, so a declaration that does not resolve or does not type-check fails the
 // build. It only has to compile; nothing runs it.
 
-import { browserPlans, browserStore, memoryStore, mountAxonometra, signalK, staticSignals, vesselStore, zoneOf } from "@axonometra/editor";
+import { browserPlans, browserStore, memoryStore, mountAxonometra, runningId, signalId, signalK, staticSignals, vesselSignals, vesselStore, zoneOf } from "@axonometra/editor";
 import type { HostOptions, MountOptions, PathState, PlanStore, Planner, SavedPlan, SavedPlans, SignalKStatus, SignalKVessel, SignalSource, VesselState } from "@axonometra/editor";
 import { MARINE_LIBRARY } from "@axonometra/editor/marine";
 import { EXAMPLE_PLANS, examplePlan } from "@axonometra/editor/plans";
@@ -55,4 +55,13 @@ export function follow(url: string): SignalKVessel {
   const status: SignalKStatus = boat.status();
   if (status === "closed") vesselStore().apply({ updates: [{ values: [{ path: "name", value: "Test" }] }] });
   return boat;
+}
+
+// her readings as the planner's live data
+export function live(boat: SignalKVessel): SignalSource {
+  const signals: SignalSource = vesselSignals(boat);
+  const fuel = signals.states()[signalId("tanks.fuel.port.currentLevel")];
+  const running = signals.states()[runningId("propulsion.port")];
+  if (fuel?.state === "unavailable" && running?.state === "on") signals.subscribe(() => undefined)();
+  return signals;
 }

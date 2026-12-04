@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { madeUpStream } from "./made-up-stream.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = process.env.SMOKE_DIR ?? join(root, "dist/standalone");
@@ -443,6 +444,28 @@ try {
   if (!level) failures.push("the 3D view offers no Bilge level");
   await new Promise((ok) => setTimeout(ok, 4000));
   await page.screenshot({ path: join(shots, "standalone-smoke-marine-3d.png") });
+
+  // her readings (frontend/src/host/vessel-signals.ts): ?signalk= follows a Signal K server's stream, here a made-up
+  // one, and the planner has each path as a signal. A level that changes is told, a tank with no level of its own has
+  // one worked out, an engine's state says whether it runs, and a reading the server times out is unavailable.
+  const stream = await madeUpStream();
+  try {
+    const at = (seconds) => new Date(Date.UTC(2020, 0, 1, 0, 0, seconds)).toISOString();
+    const delta = (seconds, values, meta) => ({ context: "vessels.self", updates: [{ timestamp: at(seconds), ...(meta ? { meta } : {}), values: Object.entries(values).map(([path, value]) => ({ path, value })) }] });
+    stream.send(delta(0, { "tanks.fuel.0.currentLevel": 0.62, "tanks.freshWater.0.currentVolume": 0.05, "tanks.freshWater.0.capacity": 0.2, "propulsion.port.state": "started" }, [{ path: "tanks.fuel.0.currentLevel", value: { units: "ratio", displayName: "Fuel" } }]));
+    await page.goto(url.replace("?fresh", `?example=planing-cruiser-12m&signalk=${encodeURIComponent(stream.url)}`), { waitUntil: "networkidle0" });
+    const read = () => page.evaluate(() => ["sensor.sk_tanks_fuel_0_current_level", "sensor.sk_tanks_fresh_water_0_current_level", "binary_sensor.sk_propulsion_port_running"].map((id) => window.axonometra.element.hass.states[id]?.state ?? null));
+    const becomes = (want) => page.waitForFunction((want) => window.axonometra?.element?.hass?.states["sensor.sk_tanks_fuel_0_current_level"]?.state === want, { timeout: 15000 }, want).then(() => true, () => false);
+    if (!(await becomes("62"))) failures.push(`?signalk= gives the planner no fuel level: ${JSON.stringify(await read())}`);
+    else if (JSON.stringify(await read()) !== '["62","25","on"]') failures.push(`her signals read ${JSON.stringify(await read())}`);
+    stream.send(delta(5, { "tanks.fuel.0.currentLevel": 0.6, "propulsion.port.state": "stopped" }));
+    if (!(await becomes("60"))) failures.push(`a new level does not reach the planner: ${JSON.stringify(await read())}`);
+    stream.send({ context: "vessels.self", updates: [{ timestamp: at(9), values: [{ path: "tanks.fuel.0.currentLevel", value: null, state: { timedOut: true } }] }] });
+    if (!(await becomes("unavailable"))) failures.push(`a reading the server timed out is still told as ${JSON.stringify(await read())}`);
+    else if (JSON.stringify(await read()) !== '["unavailable","25","off"]') failures.push(`after the changes her signals read ${JSON.stringify(await read())}`);
+  } finally {
+    stream.close();
+  }
 } finally {
   await browser.close();
   server.close();
@@ -452,4 +475,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, and lists the marine library and checks a tank's placement (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, and reads her signals from a Signal K stream (${shots}/standalone-smoke*.png)`);

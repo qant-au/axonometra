@@ -23,6 +23,12 @@ export interface PathMeta {
   displayName?: string;
   description?: string;
   zones?: Zone[];
+  /**
+   * Seconds after which a reading is no longer valid. Signal K specification, schemas/definitions.json, meta.timeout:
+   * "The timeout in (fractional) seconds after which this data is invalid."
+   * https://github.com/SignalK/specification/blob/master/schemas/definitions.json
+   */
+  timeout?: number;
   [key: string]: unknown;
 }
 
@@ -39,7 +45,10 @@ export interface PathState {
   readonly timestamp?: string;
   /** Where the value came from (Signal K's $source). */
   readonly source?: string;
-  /** Not a current reading: the server timed its source out, or the connection to the server is down. */
+  /**
+   * Not a current reading: the server timed its source out, the connection to the server is down, or the reading
+   * is older than its metadata's timeout allows.
+   */
   readonly stale: boolean;
 }
 
@@ -109,6 +118,8 @@ function leaves(value: Record<string, unknown>, prefix = ""): [string, unknown][
 interface Entry {
   value: unknown;
   timestamp?: string;
+  /** The timestamp as a time, when it reads as one. */
+  at?: number;
   source?: string;
   stale: boolean;
 }
@@ -117,6 +128,11 @@ export function vesselStore(): VesselStore {
   const values = new Map<string, Entry>();
   const metas = new Map<string, PathMeta>();
   const listeners = new Set<(changed: readonly string[]) => void>();
+  // The stream's own clock: the newest timestamp any path has brought. A reading's age is measured against it and
+  // not against this machine's clock, which may differ from the server's.
+  let newest = -Infinity;
+  const outlived = (e: Entry, meta: PathMeta | undefined): boolean =>
+    typeof meta?.timeout === "number" && meta.timeout > 0 && e.at !== undefined && newest - e.at > meta.timeout * 1000;
   const tell = (changed: string[]) => {
     if (changed.length) for (const cb of listeners) cb(changed);
   };
@@ -126,7 +142,7 @@ export function vesselStore(): VesselStore {
       const e = values.get(path);
       if (!e) return undefined;
       const meta = metas.get(path);
-      return { path, value: e.value, units: meta?.units, meta, zone: zoneOf(e.value, meta?.zones), timestamp: e.timestamp, source: e.source, stale: e.stale };
+      return { path, value: e.value, units: meta?.units, meta, zone: zoneOf(e.value, meta?.zones), timestamp: e.timestamp, source: e.source, stale: e.stale || outlived(e, meta) };
     },
     meta: (path) => metas.get(path),
     paths: (pattern) => [...values.keys()].filter((p) => pattern === undefined || matchPath(pattern, p)).sort(),
@@ -137,6 +153,9 @@ export function vesselStore(): VesselStore {
     apply(delta) {
       const changed = new Set<string>();
       for (const u of delta.updates ?? []) {
+        const time = typeof u.timestamp === "string" ? Date.parse(u.timestamp) : NaN;
+        const at = Number.isFinite(time) ? time : undefined;
+        if (at !== undefined && at > newest) newest = at;
         for (const m of u.meta ?? []) {
           if (typeof m.path !== "string" || !isPlainObject(m.value)) continue;
           metas.set(m.path, m.value);
@@ -148,7 +167,7 @@ export function vesselStore(): VesselStore {
           for (const [path, value] of read) {
             const timedOut = v.state?.timedOut === true;
             const last = timedOut ? (v.state?.lastValue?.value ?? values.get(path)?.value ?? value) : value;
-            values.set(path, { value: last, timestamp: u.timestamp, source: u.$source, stale: timedOut });
+            values.set(path, { value: last, timestamp: u.timestamp, at, source: u.$source, stale: timedOut });
             changed.add(path);
           }
         }

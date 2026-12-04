@@ -90,6 +90,25 @@ test("stale: a source the server timed out keeps its last value; a dropped conne
   assert.equal(seen.length, 1, "nothing left to mark");
 });
 
+test("stale: a reading that has outlived its metadata's timeout, by the stream's own clock", () => {
+  const s = vesselStore();
+  const at = (seconds: number) => new Date(Date.UTC(2020, 0, 1, 0, 0, seconds)).toISOString();
+  s.apply({ updates: [{ timestamp: at(0), meta: [{ path: "a", value: { timeout: 2 } }], values: [{ path: "a", value: 1 }, { path: "b", value: 2 }] }] });
+  assert.equal(s.get("a")!.stale, false, "just read");
+  s.apply({ updates: [{ timestamp: at(2), values: [{ path: "c", value: 3 }] }] });
+  assert.equal(s.get("a")!.stale, false, "at its timeout, not past it");
+  s.apply({ updates: [{ timestamp: at(5), values: [{ path: "c", value: 3 }] }] });
+  assert.equal(s.get("a")!.stale, true, "the stream has moved on 5 s and it has not");
+  assert.equal(s.get("a")!.value, 1, "its last value is kept");
+  assert.equal(s.get("b")!.stale, false, "no timeout in its metadata: its age says nothing");
+  s.apply({ updates: [{ timestamp: at(6), values: [{ path: "a", value: 4 }] }] });
+  assert.equal(s.get("a")!.stale, false, "read again");
+  s.apply({ updates: [{ timestamp: at(1), values: [{ path: "a", value: 5 }] }] });
+  assert.equal(s.get("a")!.stale, true, "a reading that arrives already older than its timeout");
+  s.apply({ updates: [{ values: [{ path: "a", value: 6 }] }] });
+  assert.equal(s.get("a")!.stale, false, "a reading with no timestamp has no age");
+});
+
 test("keep: values outside the patterns are dropped, and the listeners told", () => {
   const s = vesselStore();
   s.apply({ updates: [{ values: [{ path: "tanks.fuel.0.currentLevel", value: 0.5 }, { path: "navigation.speedOverGround", value: 3 }, { path: "propulsion.port.revolutions", value: 30 }] }] });

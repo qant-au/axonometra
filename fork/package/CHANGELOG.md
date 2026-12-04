@@ -67,6 +67,15 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 - On a vessel plan the 3D view turns under her hull, to just short of straight up from below, so that her
   gear can be seen where it is, and a pan from under her follows the pointer. A building's view stays above
   its ground.
+- `vesselSignals(boat)`: a vessel's Signal K state as the planner's live data. Each path is one signal,
+  named like an entity (`tanks.fuel.port.currentLevel` is `sensor.sk_tanks_fuel_port_current_level`,
+  `signalId(path)`), so a plan's link to it is cleared by a shareable export. An object's plain parts are
+  signals of their own; a tank with a volume and a capacity and no level has its level worked out; an engine,
+  a generator or a thruster has `binary_sensor.sk_propulsion_<id>_running` (`runningId(stem)`). A ratio is told
+  as a percentage, and a reading that is lost is `unavailable`, never a number.
+- A reading is stale once it is older than the `timeout` its Signal K metadata gives, measured against the
+  newest timestamp in the stream and not against the browser's clock.
+- The standalone page takes `?signalk=<server>` and follows that server's stream.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists
