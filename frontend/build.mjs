@@ -194,9 +194,10 @@ function copyFonts() {
 // Axonometra: the wizard 120 KB on 2026-12-03 (was 96): a new boat carries the gear such a boat would, so the gear's drawing, its proposal and its check come with it
 // Axonometra: the vessel bundle 80 KB on 2026-12-03 (was 64): what is fixed to her hull is drawn, proposed and checked there, and her draft measured
 // Axonometra: the vessel bundle 92 KB on 2026-12-04 (was 80): V-drives, saildrives and waterjets, handed propellers, and rudders sized for small craft, each fitted, checked and said in the settings
+// Axonometra: the vessel bundle 96 KB on 2026-12-04 (was 92): what her data has for the items on her plan is proposed there, with the rows of the panel that show each choice and link them
 // Axonometra: the wizard 128 KB on 2026-12-04 (was 120): the proposal it carries fits those drives and rudders as well
 // Axonometra: 3D 934 KB on 2026-12-04 (was 930): a vessel plan's layer draws from her readings what no pack part can (a tank's contents, a battery's gauge, an outboard's tilt) and asks for its own frames while a live part moves
-const BUDGET = { "axonometra-wizard.js": 128 * 1024, "axonometra.js": 870 * 1024, "axonometra-fun.js": 40 * 1024, "axonometra-voice.js": 60 * 1024, "axonometra-locate.js": 164 * 1024, "axonometra-osm.js": 20 * 1024, "axonometra-timetravel.js": 120 * 1024, "axonometra-3d.js": 934 * 1024, "axonometra-editor.js": 1160 * 1024, "axonometra-card-editor.js": 340 * 1024, "axonometra-vessel.js": 92 * 1024 };
+const BUDGET = { "axonometra-wizard.js": 128 * 1024, "axonometra.js": 870 * 1024, "axonometra-fun.js": 40 * 1024, "axonometra-voice.js": 60 * 1024, "axonometra-locate.js": 164 * 1024, "axonometra-osm.js": 20 * 1024, "axonometra-timetravel.js": 120 * 1024, "axonometra-3d.js": 934 * 1024, "axonometra-editor.js": 1160 * 1024, "axonometra-card-editor.js": 340 * 1024, "axonometra-vessel.js": 96 * 1024 };
 
 copyFonts();
 if (watch) {

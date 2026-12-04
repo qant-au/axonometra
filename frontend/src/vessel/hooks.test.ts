@@ -41,7 +41,8 @@ test("a vessel plan's floors stay stacked in 3D, and a level with no rooms shows
   assert.ok(read("../card.ts").includes('import { vesselOf } from "./vessel/spec.ts";') && read("../card.ts").includes(".explode=${explode && !vesselOf(b)}"), "card.ts: floors stacked");
   const editor = read("../components/editor.ts");
   for (const hook of ['import { setGear, vesselCheckFields, vesselGearFields, vesselLines } from "../vessel/in-editor.ts";', "${vesselLines(this._doc, floor, (p) => this.toScreen(p), () => this.requestUpdate())}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
-  // the placement check's findings, at the top of the furniture panel
+  // the placement check's findings, at the top of the furniture panel, and with them what her data has for her items
+  assert.ok(editor.includes("        if (fix) this.updateFurniture(fix);\n      }, (edit) => this.change(edit));\n"), "editor.ts: a row of the panel may make one change of the plan");
   for (const hook of ["const found = vesselCheckFields(this._doc, this.hass, () => this.requestUpdate(), (on, id, fix) => {", "return html`${this.renderFields(found)} ${this.furnitureItem ? this.renderFurnitureForm(this.furnitureItem) : nothing}"]) assert.ok(editor.includes(hook), `editor.ts: ${hook}`);
   assert.ok(read("../../build.mjs").includes("__FP3D_VESSEL_HASH__: viewerConfig.define.__FP3D_VESSEL_HASH__,"), "build.mjs: the editor knows the vessel bundle's hash");
 });

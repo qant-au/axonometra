@@ -5,7 +5,7 @@ import { nothing, svg, type TemplateResult } from "lit";
 import { furnitureName } from "../furniture-names.ts";
 import type { GearSpec } from "../hull/gear.ts";
 import { loadVessel } from "../load-vessel.ts";
-import type { Floor, Furniture, Vec2 } from "../model.ts";
+import type { Building, Floor, Furniture, Vec2 } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
 import type { HomeAssistant } from "../types.ts";
 import type { Finding, Fix } from "./check.ts";
@@ -66,15 +66,29 @@ const STRINGS = {
 
 let checkedFor: unknown = null;
 let findings: Finding[] = [];
+let linkFor: unknown[] = [];
+let linkRows: ModuleField[] = [];
 
 /**
  * What the placement check (check.ts) finds on a vessel plan, as rows for the furniture panel: one per finding, which
  * shows its item in the plan, and under it what clears it where something does. Checked again whenever the plan
- * changes; until the answer is there the last one stays.
+ * changes; until the answer is there the last one stays. Under them, what her data has for her items (link.ts, in
+ * the vessel bundle), looked at again when the plan or the number of the host's signals changes; `change` makes one
+ * change of the plan.
  */
-export function vesselCheckFields(building: unknown, hass: HomeAssistant | undefined, redraw: () => void, act: (floor: string, item: string, fix?: Fix) => void): ModuleField[] {
+export function vesselCheckFields(building: unknown, hass: HomeAssistant | undefined, redraw: () => void, act: (floor: string, item: string, fix?: Fix) => void, change: (edit: (plan: Building) => void) => void): ModuleField[] {
   const spec = vesselOf(building);
   if (!spec) return [];
+  const name = (it: Furniture | undefined) => (it ? it.name || furnitureName(hass, it.type) : "");
+  const linking = [building, Object.keys(hass?.states ?? {}).length, hass?.language ?? "en"];
+  if (linking.some((v, i) => v !== linkFor[i])) {
+    linkFor = linking;
+    void loadVessel().then((m) => {
+      if (linkFor !== linking) return;
+      linkRows = m.linkFields(building, hass?.states ?? {}, hass?.language ?? "en", name, act, change as (edit: (plan: unknown) => void) => void);
+      redraw();
+    });
+  }
   if (building !== checkedFor) {
     checkedFor = building;
     void loadVessel().then((m) => {
@@ -83,10 +97,9 @@ export function vesselCheckFields(building: unknown, hass: HomeAssistant | undef
       redraw();
     });
   }
-  if (!findings.length) return [];
+  if (!findings.length) return linkRows;
   const t = (hass?.language ?? "en").startsWith("de") ? STRINGS.de : STRINGS.en;
   const items = new Map(((building as { floors?: Floor[] }).floors ?? []).flatMap((f) => f.furniture.map((it) => [it.id, it] as const)));
-  const name = (it: Furniture | undefined) => (it ? it.name || furnitureName(hass, it.type) : "");
   const rows = findings.flatMap((f): ModuleField[] => {
     const item = items.get(f.item);
     // an answer for the plan before this one may name an item that has gone since
@@ -94,7 +107,7 @@ export function vesselCheckFields(building: unknown, hass: HomeAssistant | undef
     const row: ModuleField = { kind: "button", label: t[f.problem].replace("{item}", name(item)).replace("{other}", name(items.get(f.other ?? ""))).replace("{rated}", String(f.rated)).replace("{displaced}", String(f.displaced)), title: t.select, onTap: () => act(f.floor, f.item) };
     return f.fix ? [row, { kind: "button", primary: true, label: f.problem === "mount" ? t.hang : t.bed, onTap: () => act(f.floor, f.item, f.fix) }] : [row];
   });
-  return rows.length ? [{ kind: "heading", text: t.heading }, ...rows] : [];
+  return rows.length ? [{ kind: "heading", text: t.heading }, ...rows, ...linkRows] : linkRows;
 }
 
 let gearFor: unknown = null;

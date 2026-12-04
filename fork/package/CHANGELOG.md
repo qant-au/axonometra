@@ -86,6 +86,10 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 - On a vessel plan a battery's state of charge is a bar over it in 3D, drawn only while it is read, and an
   outboard tilts about its bracket's seat with its reading, 70° at full. The 3D view draws its own frames
   while such a part moves.
+- On a vessel plan the editor's furniture panel offers what her data has for her items, under "Her Data":
+  each item with the tank, engine or battery it would read, and the items her data has nothing for. "Link
+  Her Data" writes the links as one change. A link already made is kept. `proposeLinks(building, states)`
+  in the vessel bundle gives the same proposal.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

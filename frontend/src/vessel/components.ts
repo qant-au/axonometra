@@ -62,6 +62,14 @@ export const FUEL_TANK_WALL = 0.002;
  */
 export const SLOT = { level: "level", running: "running", tilt: "tilt", charge: "charge", charging: "charging" } as const;
 
+/** The slots an item takes readings on, by what it is; none for an item that takes no reading. */
+export function slotsOf(r: ComponentRecord): string[] {
+  if (r.kind === "tank") return [SLOT.level];
+  if (r.kind === "engine") return r.mount === "transom" ? [SLOT.running, SLOT.tilt] : [SLOT.running];
+  if (r.kind === "generator") return [SLOT.running];
+  return r.kind === "battery" ? [SLOT.charge, SLOT.charging] : [];
+}
+
 /**
  * How far an outboard tilts, from upright to fully up (degrees). Suzuki, whose outboards the library draws, publishes
  * no angle. Yamaha's specifications for its in-line four outboards give "Degree of Tilt 70°"

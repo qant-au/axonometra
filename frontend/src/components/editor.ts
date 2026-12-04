@@ -11235,7 +11235,7 @@ export class Fp3dEditor extends LitElement {
         this._floorId = on;
         this.selectItem("furniture", id);
         if (fix) this.updateFurniture(fix);
-      });
+      }, (edit) => this.change(edit));
       return html`${this.renderFields(found)} ${this.furnitureItem ? this.renderFurnitureForm(this.furnitureItem) : nothing} ${this.renderFurnitureLibrary()}`;
     }
     // a selected item shows only its own form, with a way back to the floor and room

@@ -470,12 +470,35 @@ try {
       if ((await tank()) !== JSON.stringify(want)) failures.push(`${what}: her fuel tank in 3D is ${await tank()}`);
     };
     await tankIs([null, null, false, false, 1], "before its level is linked");
-    await page.evaluate(async () => {
-      const { hass } = window.axonometra.element;
-      const { building } = await hass.callWS({ type: "axonometra/building/get" });
-      for (const f of building.floors) for (const i of f.furniture) if (i.type.endsWith(":fuel_tank_diesel")) i.binds = { level: "sensor.sk_tanks_fuel_0_current_level" };
-      await hass.callWS({ type: "axonometra/building/save", building });
+    // her data linked to her items from the editor's furniture panel (frontend/src/vessel/link.ts): a row for each
+    // choice, her port engine and her tank, since her data has one engine and says which; the button writes the
+    // links as one change of the plan, which the planner keeps
+    const linked = await page.evaluate(async () => {
+      const settle = (ms = 250) => new Promise((ok) => setTimeout(ok, ms));
+      const root = window.axonometra.element.shadowRoot;
+      const tab = (text) => [...root.querySelectorAll(".fp3d-seg button")].find((b) => b.textContent.trim() === text)?.click();
+      tab("Editor");
+      for (let i = 0; i < 60 && !root.querySelector("axonometra-editor")?.shadowRoot?.querySelector("svg"); i++) await settle();
+      const ed = root.querySelector("axonometra-editor");
+      ed._tool = "furniture";
+      const rows = () => [...ed.shadowRoot.querySelectorAll('button.fp3d-btn[title="Show it in the plan"]')].map((b) => b.textContent.trim().replace(/\s+/g, " "));
+      const button = () => [...ed.shadowRoot.querySelectorAll("button.fp3d-btn.fp3d-primary")].find((b) => b.textContent.trim() === "Link Her Data");
+      for (let i = 0; i < 60 && !button(); i++) await settle();
+      const out = { offered: rows(), undo: ed.past.length };
+      button()?.click();
+      await settle(2500);
+      out.undo = ed.past.length - out.undo;
+      out.after = [rows(), !!button()];
+      const { building } = await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" });
+      out.kept = building.floors.flatMap((f) => f.furniture.filter((i) => i.binds).map((i) => [i.type.split(":").pop(), i.z < 0, i.binds]));
+      tab("3D");
+      return out;
     });
+    const OFFERED = '["Inboard Diesel: propulsion.port","Fuel Tank: tanks.fuel.0","Inboard Diesel","Battery Bank"]';
+    if (JSON.stringify(linked.offered) !== OFFERED) failures.push(`her data is offered to her items as ${JSON.stringify(linked.offered)}`);
+    if (linked.undo !== 1 || JSON.stringify(linked.after) !== `[${OFFERED},false]`) failures.push(`linking her data made ${linked.undo} changes and left the panel at ${JSON.stringify(linked.after)}`);
+    if (JSON.stringify(linked.kept) !== '[["inboard_235kw",true,{"running":"binary_sensor.sk_propulsion_port_running"}],["fuel_tank_diesel",false,{"level":"sensor.sk_tanks_fuel_0_current_level"}]]') failures.push(`the links were kept as ${JSON.stringify(linked.kept)}`);
+    await page.waitForFunction(() => window.axonometra.element.shadowRoot.querySelector("axonometra-view3d")?.shadowRoot?.querySelector("canvas"), { timeout: 15000 }).catch(() => failures.push("the 3D view did not open again after her data was linked"));
     await tankIs(["sensor.sk_tanks_fuel_0_current_level", 0.62, true, true, 0.62], "linked to a level of 62 %");
     stream.send(delta(5, { "tanks.fuel.0.currentLevel": 0.6, "propulsion.port.state": "stopped" }));
     if (!(await becomes("60"))) failures.push(`a new level does not reach the planner: ${JSON.stringify(await read())}`);
@@ -496,4 +519,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, and fills a linked tank in 3D to its level (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, and fills a linked tank in 3D to its level (${shots}/standalone-smoke*.png)`);

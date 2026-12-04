@@ -231,6 +231,21 @@ while the reading is lost. Nothing is drawn at a value it does not have: a tank 
 frame, a battery with none has no bar, and an outboard with none stays down. The contents, the bar and the
 tilt are drawn on a vessel plan.
 
+On a vessel plan whose host has her readings (`vesselSignals`), the editor's furniture panel lists under
+"Her Data" what they have for her items, and "Link Her Data" writes the links in one change. Each row
+names the item and the thing of her data it would read (`tanks.fuel.0`, `propulsion.port`), and shows the
+item in the plan, where its own pickers change or remove a link. Signal K gives her things no order and a
+generator no group of its own, so the match is the planner's reading of their keys:
+
+- A tank takes a tank of its fluid, a battery a battery, and an engine or a generator a key under
+  `propulsion`: one that says "generator" or "genset" is a generator, one that says "thruster" is neither.
+- A key that says "port" or "starboard" is taken by an item on that side, and never by one on the other.
+- What is left of a kind is taken in the order of its keys, from her port side to her starboard and on a
+  side from her bow aft.
+
+A link already made is kept, and its item's other slots take the same thing's readings. An item her data
+has nothing for is listed as such and left alone.
+
 A new boat's engines are items of this library: the first-run wizard hangs her outboards on her transom's mounts
 and beds her inboards on her bottom. The example vessel carries its items too. A host that does not pass the
 library still opens such a plan, with each item drawn as a plain box of its size.

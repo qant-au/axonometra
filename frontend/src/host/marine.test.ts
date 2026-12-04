@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KINDS } from "../library-index.ts";
 import { isPackHeater, isPackSensor, isRobotVacuum, packMotion, packType } from "../packs.ts";
-import { MARINE_PACK, RECORDS, SLOT } from "../vessel/components.ts";
+import { MARINE_PACK, RECORDS, SLOT, slotsOf } from "../vessel/components.ts";
 import { MARINE_LIBRARY } from "./marine.ts";
 
 const { items } = MARINE_LIBRARY;
@@ -64,11 +64,12 @@ test("marine: every item is within what the pack format takes, so the pack stays
 });
 
 test("marine: every tank, engine, generator and battery takes its readings, and nothing else does", () => {
-  const want: Record<string, string[]> = { tank: [SLOT.level], generator: [SLOT.running], battery: [SLOT.charge, SLOT.charging] };
   for (const it of items) {
     const r = RECORDS[it.id];
     const slots = (it.slots ?? []).map((s) => s.id);
-    assert.deepEqual(slots, r.kind === "engine" ? (r.mount === "transom" ? [SLOT.running, SLOT.tilt] : [SLOT.running]) : (want[r.kind] ?? []), `${it.id} slots`);
+    // the slots its record says: what her data is linked to them by (vessel/link.ts)
+    assert.deepEqual(slots, slotsOf(r), `${it.id} slots`);
+    assert.equal(slots.length > 0, ["tank", "engine", "generator", "battery"].includes(r.kind), `${it.id} takes a reading`);
     // every slot but a battery's state of charge moves a part of the pack's own; that one is the 3D view's to draw
     const moved = new Set(it.parts.flatMap((p) => (p.bind ? [p.bind.slot] : [])));
     assert.deepEqual([...moved].sort(), slots.filter((id) => id !== SLOT.charge).sort(), `${it.id} parts`);
