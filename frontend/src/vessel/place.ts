@@ -25,7 +25,9 @@ import type { EngineDetails, TankDetails, TankFluid, VesselDetails } from "../wi
 import { engineItem } from "../wizard/equipment.ts";
 import { clash, designFloat, placer, vesselCheck, type Box, type Fix } from "./check.ts";
 import { MARINE, RECORDS, TANK_SIZE, componentMass, recordOf, type ComponentKind } from "./components.ts";
+import { enginesOf, gearWants, proposeAgain, type GearWants } from "./gear-fit.ts";
 import { sideSaid } from "./keys.ts";
+import { bindsOf, herSignals, proposeLinks, writeLinks, type Link, type States } from "./link.ts";
 import { outboardRoom, vesselShells } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
@@ -329,4 +331,103 @@ export function placeItems(building: unknown, spec: VesselSpec, chosen: readonly
   const machinery = engines.length ? engines.reduce((sum, it) => sum + it.x, 0) / engines.length : lcb;
   for (const c of chosen.filter((c) => c.kind === "generator" || c.kind === "battery")) land(c, find(c, [record(c).size!], [bilge, sole], near(machinery, shells[0].center)));
   return out;
+}
+
+// ——— the reading ———
+//
+// "Read Her Data" as one answer, before anything changes: each thing of hers as the library's item, which of them
+// are on her plan already, where the rest go, the links her data has for what is on her plan, and her recipe as it
+// is then. A thing is on her plan already where an item is linked to it, by a link made or by the one her data would
+// give it (link.ts), or where a reading before this one added it, which its item's id says. So a second reading adds
+// nothing the first did. Her gear is asked for what her data has and she has not: a thruster at her bow, or at her
+// bow and her stern, and a pair of stabiliser fins, or two pairs where her data has four. It is never asked for
+// less than it has. A thruster at her stern alone, a gyro, a stabiliser that does not say what it is, and thrusters
+// and fins on a boat with more than one hull are no part of what her gear is proposed with (gear-fit.ts): they are
+// named and not drawn. Her hull is not changed to her data's measures, and her name is not written.
+
+export interface Reading {
+  /** What her data says of her, as it was read. */
+  details: VesselDetails;
+  /** Each tank, engine, generator and battery of hers as the library's item. */
+  chosen: Chosen[];
+  /** Those on her plan already, each with its item and the level it is on. */
+  here: { thing: string; floor: string; item: string }[];
+  /** What is added, each item with its links, and moved; and what is left off, for want of an item or of a place. */
+  placing: Placing;
+  /** The links her data has for the items on her plan. */
+  links: Link[];
+  /** What her gear is asked for from her data, where she has less. */
+  wants: Pick<GearWants, "thrusters" | "fins">;
+  /** Her thrusters and stabilisers that are not drawn, by their paths. */
+  skipped: string[];
+  /** Her recipe once this is applied: her outboards counted and her gear proposed again. */
+  vessel: VesselSpec;
+  /** Whether applying it changes her plan at all. */
+  changes: boolean;
+}
+
+/** Add to a plan what a placing adds, and move what it moves. An item that is there already is not added again. */
+function land(plan: unknown, placing: Placing): void {
+  for (const f of (plan as { floors?: Floor[] } | null)?.floors ?? []) {
+    for (const it of f.furniture) Object.assign(it, placing.moved.find((m) => m.item === it.id)?.fix);
+    const there = new Set(f.furniture.map((it) => it.id));
+    f.furniture.push(...placing.added.filter((a) => a.floor === f.id && !there.has(a.item.id)).map((a) => structuredClone(a.item)));
+  }
+}
+
+/**
+ * What reading her data would do to her plan, with nothing changed: for a boat's details (wizard/details.ts) and her
+ * data's signals as the host has them, a gallon of no stated kind read as `gallon`.
+ */
+export function readHerData(building: unknown, spec: VesselSpec, details: VesselDetails, states: States, gallon: Gallon = "us"): Reading {
+  const floors = (building as { floors?: Floor[] } | null)?.floors ?? [];
+  const chosen = chooseItems(details, spec, designFloat(spec).volume, gallon);
+  const { links, of } = proposeLinks(building, states);
+  const linked = new Map(Object.entries(of).map(([item, thing]) => [thing, item]));
+  const level = new Map(floors.flatMap((f) => f.furniture.map((it) => [it.id, f.id] as const)));
+  const here: Reading["here"] = [];
+  const absent: Chosen[] = [];
+  for (const c of chosen) {
+    const item = linked.get(c.thing) ?? (level.has(itemFor(c.thing)) ? itemFor(c.thing) : undefined);
+    if (item) here.push({ thing: c.thing, floor: level.get(item)!, item });
+    else absent.push(c);
+  }
+  const placing = placeItems(building, spec, absent.filter((c) => c.item));
+  placing.left.unshift(...absent.filter((c) => !c.item));
+  const { signal } = herSignals(states);
+  for (const a of placing.added) {
+    const binds = bindsOf(recordOf(a.item.type)!, a.thing, signal);
+    if (Object.keys(binds).length) a.item.binds = binds;
+  }
+
+  const mono = vesselShells(spec).length === 1;
+  const has = gearWants(spec.gear);
+  const wants: Reading["wants"] = {};
+  const path = (s: { id: string; path?: string }) => s.path ?? s.id;
+  const bow = details.thrusters.filter((t) => t.at !== "stern");
+  const skipped = mono && bow.length ? [] : details.thrusters.map(path);
+  if (mono && bow.length) {
+    const asked = bow.length > 1 || bow.length < details.thrusters.length ? "both" : "bow";
+    if (has.thrusters !== "both" && has.thrusters !== asked) wants.thrusters = asked;
+  }
+  const fins = details.stabilisers.filter((s) => s.kind === "fins");
+  skipped.push(...details.stabilisers.filter((s) => !mono || s.kind !== "fins").map(path));
+  if (mono && fins.length && (has.fins ?? 0) < (fins.length < 4 ? 2 : 4)) wants.fins = fins.length < 4 ? 2 : 4;
+
+  const changes = placing.added.length + placing.moved.length + links.length + Object.keys(wants).length > 0;
+  let vessel = spec;
+  if (changes) {
+    const after = { floors: structuredClone(floors) };
+    land(after, placing);
+    vessel = placing.outboards === undefined ? spec : { ...spec, outboards: placing.outboards };
+    vessel = { ...vessel, gear: proposeAgain(vessel, enginesOf(after), wants) };
+  }
+  return { details, chosen, here, placing, links, wants, skipped, vessel, changes };
+}
+
+/** Make a reading's changes to a plan (one change of the plan, made on the editor's copy of it). */
+export function applyReading(plan: unknown, reading: Reading): void {
+  writeLinks(plan, reading.links);
+  land(plan, reading.placing);
+  (plan as { vessel: VesselSpec }).vessel = structuredClone(reading.vessel);
 }

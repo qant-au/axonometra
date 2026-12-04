@@ -8,5 +8,6 @@ export { vesselCheck } from "./check.ts";
 export { vesselDraft, vesselLowered, type Draft, type Lowered } from "./draft.ts";
 export { gearCheck, type GearFinding } from "./gear-check.ts";
 export { enginesOf, gearWants, proposeGear, type GearWants } from "./gear-fit.ts";
-export { draftFields, gearFields, lieFields } from "./gear-fields.ts";
+export { draftFields, gearFields, lieFields, readFields } from "./gear-fields.ts";
+export { applyReading, readHerData, type Gallon, type Reading } from "./place.ts";
 export { vesselLie, type VesselLie } from "./load.ts";

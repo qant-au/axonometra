@@ -7,8 +7,11 @@ import type { GearSpec } from "../hull/gear.ts";
 import { loadVessel } from "../load-vessel.ts";
 import type { Building, Floor, Furniture, Vec2 } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
+import type { HostMark } from "../homeassistant.ts";
 import type { HomeAssistant } from "../types.ts";
+import type { VesselDetails } from "../wizard/details.ts";
 import type { Finding, Fix } from "./check.ts";
+import type { Gallon, Reading } from "./place.ts";
 import { vesselOf, type VesselSpec } from "./spec.ts";
 
 /** A level's depth in quarters from its top down: the top line is drawn strongest. */
@@ -116,13 +119,63 @@ let gearRows: ModuleField[] = [];
 /** The vessel bundle, once it is there: how she lies is read from her data as it is now, at each drawing of the settings. */
 let vessel: Awaited<ReturnType<typeof loadVessel>> | null = null;
 
+/** Whether the host behind a connection answers for what its boat's data says of her: asked once of each. */
+const answers = new WeakMap<object, boolean>();
+/** The reading that is open in the settings: what her data said when it was asked, the gallon chosen, and what comes of them for the plan as it is. */
+let read: { details: VesselDetails; gallon: Gallon; key?: unknown[]; reading?: Reading } | null = null;
+
+/**
+ * Reading her data into her plan (place.ts and gear-fields.ts, in the vessel bundle): the button, and once it is
+ * tapped the report of what a reading would do, worked out again whenever the plan changes, with the button that
+ * does it as one change of the plan. Only a host of ours with a boat's data behind it answers the call for what
+ * her data says of her; with any other, nothing is shown.
+ */
+function readRows(building: unknown, spec: VesselSpec, hass: HomeAssistant | undefined, redraw: () => void, change: (edit: (plan: Building) => void) => void): ModuleField[] {
+  const m = vessel;
+  if (!m || !hass || !(hass as HostMark).axonometra) return [];
+  const ask = () => hass.callWS<VesselDetails>({ type: "axonometra/vessel/details" });
+  const host = hass.connection;
+  if (!answers.has(host)) {
+    answers.set(host, false);
+    void ask().then(
+      () => {
+        answers.set(host, true);
+        redraw();
+      },
+      () => undefined,
+    );
+  }
+  if (!answers.get(host)) return [];
+  if (read) {
+    const key = [building, read.details, read.gallon, Object.keys(hass.states).length];
+    if (key.some((v, i) => v !== read!.key?.[i])) [read.key, read.reading] = [key, m.readHerData(building, spec, read.details, hass.states, read.gallon)];
+  }
+  const open = (details: VesselDetails, gallon: Gallon) => {
+    read = { details, gallon };
+    redraw();
+  };
+  return m.readFields(read?.reading ?? null, building, spec, hass.language ?? "en", (type) => furnitureName(hass, type), {
+    read: () => void ask().then((details) => open(details, "us"), () => undefined),
+    apply: () => {
+      const reading = read?.reading;
+      if (reading) change((plan) => m.applyReading(plan, reading));
+    },
+    close: () => {
+      read = null;
+      redraw();
+    },
+    gallon: (to) => read && open(read.details, to),
+  }, read?.gallon);
+}
+
 /**
  * A vessel plan's gear in the plan settings (gear-fields.ts, in the vessel bundle): how she is driven and what she
  * carries, her propellers against their engines' power, and what the gear check finds. A choice changes the plan to
  * the gear proposed for it. Made again whenever the plan changes; until the answer is there the last one stays.
  * Before them, what follows her data as it is now: how she lies, her heel and her trim as measured beside what her
  * load gives, with the switch that draws them in 3D; and her draft as what lowers or tilts of her has it, against
- * the one stated, with the plan's switches for her sonar and her outboards.
+ * the one stated, with the plan's switches for her sonar and her outboards. And before those, reading her data
+ * into her plan, where the host has a boat's data.
  */
 export function vesselGearFields(building: unknown, hass: HomeAssistant | undefined, redraw: () => void, change: (edit: (plan: Building) => void) => void): ModuleField[] {
   const spec = vesselOf(building);
@@ -142,7 +195,7 @@ export function vesselGearFields(building: unknown, hass: HomeAssistant | undefi
   const gear = (g: GearSpec) => change((plan) => setGear(plan, g));
   const flag = (key: "upright" | "outboards_up") => (on: boolean) => change((plan) => setSwitch(plan, key, on));
   const upright = flag("upright");
-  return [...vessel.lieFields(building, spec, states, language, (shown) => upright(!shown)), ...vessel.draftFields(building, spec, states, language, gear, flag("outboards_up")), ...gearRows];
+  return [...readRows(building, spec, hass, redraw, change), ...vessel.lieFields(building, spec, states, language, (shown) => upright(!shown)), ...vessel.draftFields(building, spec, states, language, gear, flag("outboards_up")), ...gearRows];
 }
 
 /**

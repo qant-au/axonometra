@@ -5,13 +5,18 @@
 // editor. Lengths are in metres and millimetres, as the recipe's are. How she lies has its own rows (lieFields): her
 // heel and her trim as her data measures them beside what her load gives, and the switch that draws them in 3D.
 // So has her draft (draftFields): as what lowers or tilts of her has it now, against the one stated (draft.ts).
+// And so has reading her data into her plan (readFields): the report of a reading before anything changes (place.ts).
 
 import type { FittingSpec, GearSpec } from "../hull/gear.ts";
+import { bodyRange } from "../hull/sections.ts";
+import type { Floor } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
+import { designFloat } from "./check.ts";
 import { vesselDraft, vesselLowered, type Draft } from "./draft.ts";
 import { gearCheck, rudderShares, RULES, type GearFinding, type GearRef } from "./gear-check.ts";
 import { driveKinds, driving, enginesOf, gearWants, propellerReport, proposeAgain, type Drive, type EngineAt, type GearWants } from "./gear-fit.ts";
 import { vesselFloat, vesselLie, type VesselFloat } from "./load.ts";
+import type { Gallon, Note, Reading } from "./place.ts";
 import { herData } from "./pose.ts";
 import { vesselShells } from "./shell.ts";
 import { tiltedOn, uprightOn, type VesselSpec } from "./spec.ts";
@@ -49,6 +54,48 @@ const EN = {
     depthLoad: "How deep she floats is not in her data: the water is drawn through the middle of her length, at the height her load puts it.",
     depthDesign: "How deep she floats is not in her data: the water is drawn at her design waterline.",
     capsizes: "Her load gives her no resting heel within 60°: from her load she is drawn upright.",
+  },
+  read: {
+    heading: "Her Data",
+    open: "Read Her Data",
+    measures: "From her data: {list}.",
+    noMeasures: "Her data gives none of her measures.",
+    length: "length {v} m",
+    beam: "beam {v} m",
+    draft: "draft {v} m",
+    airHeight: "air height {v} m",
+    displacement: "displacement {v} t",
+    hull: "Her plan's hull is {length} m long and displaces {displaced} t as drawn; it is not changed to her data.",
+    zones: "Spaces her data names, listed and not drawn: {list}.",
+    empty: "Her data names no tank, engine, generator or battery.",
+    here: "On her plan already: {list}.",
+    add: "To be added:",
+    item: "{thing}: {item}, on {level}.",
+    tank: "{thing}: {item} for {litres} L, on {level}.",
+    moved: "Her outboards move along her transom to share it.",
+    links: "Her data's readings are linked to the items on her plan that are hers.",
+    notes: {
+      unit: "Capacity read in the unit her data names: {list}.",
+      litres: "Capacity too large to be cubic metres, read as litres: {list}.",
+      gallon: "Capacity in gallons that do not say which: {list}.",
+      unknown: "Capacity in a unit not known here, so the library's own size: {list}.",
+      none: "No capacity in her data, so the library's own size: {list}.",
+      fuel: "Her data does not say which fuel; taken as diesel, or petrol where all her engines are outboards: {list}.",
+      kind: "Not said to be an outboard, so an inboard: {list}.",
+      smallest: "No power or capacity in her data, so the smallest of its kind: {list}.",
+      library: "Nothing in the library for it, left off: {list}.",
+    },
+    gallons: "A Gallon Is",
+    us: "The US Gallon",
+    imperial: "The Imperial Gallon",
+    left: "No place was found on her for: {list}.",
+    thrusters: { bow: "Her data has a thruster: her gear is proposed with one at her bow.", both: "Her data has thrusters at her bow and her stern: her gear is proposed with both." },
+    fins: "Her data has stabiliser fins: her gear is proposed with {n} fins.",
+    skipped: "In her data and not drawn: {list}.",
+    gear: "Her gear is proposed again for what she then carries.",
+    apply: "Add To Her Plan",
+    close: "Close",
+    nothing: "Nothing to add or to link.",
   },
   drive: "Drive",
   driveOf: "Drive: {engine}",
@@ -140,6 +187,48 @@ const DE: typeof EN = {
     depthLoad: "Wie tief sie eintaucht, steht nicht in ihren Daten: das Wasser wird auf halber Länge in der Höhe gezeichnet, die ihre Beladung ergibt.",
     depthDesign: "Wie tief sie eintaucht, steht nicht in ihren Daten: das Wasser wird auf ihrer Konstruktionswasserlinie gezeichnet.",
     capsizes: "Mit ihrer Beladung findet sie bis 60° keine Ruhelage: aus der Beladung wird sie aufrecht gezeichnet.",
+  },
+  read: {
+    heading: "Bootsdaten",
+    open: "Bootsdaten einlesen",
+    measures: "Aus ihren Daten: {list}.",
+    noMeasures: "Ihre Daten nennen keines ihrer Maße.",
+    length: "Länge {v} m",
+    beam: "Breite {v} m",
+    draft: "Tiefgang {v} m",
+    airHeight: "Höhe über Wasser {v} m",
+    displacement: "Verdrängung {v} t",
+    hull: "Der Rumpf im Plan ist {length} m lang und verdrängt wie gezeichnet {displaced} t; er wird nicht an ihre Daten angepasst.",
+    zones: "Räume, die ihre Daten nennen, aufgelistet und nicht gezeichnet: {list}.",
+    empty: "Ihre Daten nennen keinen Tank, keinen Motor, keinen Generator und keine Batterie.",
+    here: "Schon im Plan: {list}.",
+    add: "Wird hinzugefügt:",
+    item: "{thing}: {item}, auf {level}.",
+    tank: "{thing}: {item} für {litres} L, auf {level}.",
+    moved: "Ihre Außenborder rücken am Spiegel zusammen und teilen ihn sich.",
+    links: "Die Messwerte ihrer Daten werden mit den Objekten im Plan verknüpft, die zu ihr gehören.",
+    notes: {
+      unit: "Inhalt in der Einheit gelesen, die ihre Daten nennen: {list}.",
+      litres: "Inhalt zu groß für Kubikmeter, als Liter gelesen: {list}.",
+      gallon: "Inhalt in Gallonen, die nicht sagen, welche: {list}.",
+      unknown: "Inhalt in einer hier unbekannten Einheit, daher in der Größe der Bibliothek: {list}.",
+      none: "Kein Inhalt in ihren Daten, daher in der Größe der Bibliothek: {list}.",
+      fuel: "Ihre Daten sagen nicht, welcher Kraftstoff; angenommen wird Diesel, oder Benzin, wenn alle ihre Motoren Außenborder sind: {list}.",
+      kind: "Nicht als Außenborder bezeichnet, daher ein Einbaumotor: {list}.",
+      smallest: "Keine Leistung oder Kapazität in ihren Daten, daher das kleinste seiner Art: {list}.",
+      library: "Nichts Passendes in der Bibliothek, weggelassen: {list}.",
+    },
+    gallons: "Eine Gallone ist",
+    us: "die US-Gallone",
+    imperial: "die britische Gallone",
+    left: "Kein Platz an Bord gefunden für: {list}.",
+    thrusters: { bow: "Ihre Daten haben ein Querstrahlruder: ihre Ausrüstung wird mit einem am Bug vorgeschlagen.", both: "Ihre Daten haben Querstrahlruder an Bug und Heck: ihre Ausrüstung wird mit beiden vorgeschlagen." },
+    fins: "Ihre Daten haben Stabilisatorflossen: ihre Ausrüstung wird mit {n} Flossen vorgeschlagen.",
+    skipped: "In ihren Daten und nicht gezeichnet: {list}.",
+    gear: "Ihre Ausrüstung am Rumpf wird für das, was sie dann trägt, neu vorgeschlagen.",
+    apply: "Zum Plan hinzufügen",
+    close: "Schließen",
+    nothing: "Nichts hinzuzufügen oder zu verknüpfen.",
   },
   drive: "Antrieb",
   driveOf: "Antrieb: {engine}",
@@ -339,4 +428,74 @@ export function draftFields(building: unknown, spec: VesselSpec, states: Paramet
   }
   const lines = [fill(t.now, { now: m2(draft.now), part: part(draft.reaches) }), fill(t.state, { things: things.join(", ") }), fill(t.up, { up: m2(draft.up), part: part(draft.deepest) }), ...stated, fill(t.down, { down: m2(draft.down) })];
   return [...out, { kind: "text", text: lines.join(" ") }];
+}
+
+/** What the editor does for the rows of a reading: ask her data, make the reading's changes, put it away, choose the gallon. */
+export interface ReadActions {
+  read(): void;
+  apply(): void;
+  close(): void;
+  gallon(to: Gallon): void;
+}
+
+const NOTES: readonly Note[] = ["unit", "litres", "gallon", "unknown", "none", "fuel", "kind", "smallest", "library"];
+
+/**
+ * The plan settings' rows for reading her data (place.ts). With no reading, the button that asks for one. With one,
+ * its report before anything changes: what her data says of her beside her plan's hull, which stays as it is; the
+ * spaces it names; what of hers is on her plan already; what is to be added, and on which level; each choice made
+ * where her data does not settle it, of the things that are not on her plan; what is left off; and what her gear is
+ * then asked for. Then the button that makes the change, where there is one to make. A capacity in gallons that do
+ * not say which brings the choice of which. A thing is called what her data calls it, else by its path, and an item
+ * by the library's name for its type (`name`).
+ */
+export function readFields(reading: Reading | null, building: unknown, spec: VesselSpec, language: string, name: (type: string) => string, on: ReadActions, gallon: Gallon = "us"): ModuleField[] {
+  const t = (language.startsWith("de") ? DE : EN).read;
+  const out: ModuleField[] = [{ kind: "heading", text: t.heading }];
+  if (!reading) return [...out, { kind: "button", label: t.open, onTap: on.read }];
+  const { details, chosen, placing } = reading;
+  const say = (text: string, values: Record<string, string | number> = {}) => void out.push({ kind: "text", text: fill(text, values) });
+  const called = new Map(chosen.map((c) => [c.thing, c.name ?? c.thing]));
+  const list = (things: readonly string[]) => things.map((thing) => called.get(thing) ?? thing).join(", ");
+
+  const measures = (["length", "beam", "draft", "airHeight"] as const).flatMap((k) => {
+    const v = details[k];
+    return v === undefined ? [] : [fill(t[k], { v: m2(v) })];
+  });
+  if (details.displacement !== undefined) measures.push(fill(t.displacement, { v: one(details.displacement / 1000) }));
+  const spans = vesselShells(spec).map((s) => bodyRange(s.open.body));
+  const length = Math.max(...spans.map((s) => s[1])) - Math.min(...spans.map((s) => s[0]));
+  say(`${measures.length ? fill(t.measures, { list: measures.join(", ") }) : t.noMeasures} ${t.hull}`, { length: m2(length), displaced: one(designFloat(spec).displacement) });
+  if (details.zones.length) say(t.zones, { list: details.zones.map((z) => z.name ?? z.id).join(", ") });
+  if (!chosen.length) say(t.empty);
+  if (reading.here.length) say(t.here, { list: list(reading.here.map((h) => h.thing)) });
+
+  if (placing.added.length) {
+    const levels = new Map(((building as { floors?: Floor[] } | null)?.floors ?? []).map((f) => [f.id, f.name]));
+    const tanks = new Set(chosen.filter((c) => c.kind === "tank").map((c) => c.thing));
+    say(t.add);
+    for (const { thing, floor, item } of placing.added)
+      say(tanks.has(thing) ? t.tank : t.item, { thing: called.get(thing) ?? thing, item: name(item.type), litres: Math.round(item.w * item.d * (item.h ?? 0) * 1000), level: levels.get(floor) || floor });
+  }
+  if (placing.moved.length) say(t.moved);
+  if (reading.links.length) say(t.links);
+
+  const here = new Set(reading.here.map((h) => h.thing));
+  for (const note of NOTES) {
+    const things = chosen.filter((c) => c.notes.includes(note) && !here.has(c.thing)).map((c) => c.thing);
+    if (!things.length) continue;
+    say(t.notes[note], { list: list(things) });
+    if (note === "gallon") out.push({ kind: "select", label: t.gallons, value: gallon, options: (["us", "imperial"] as const).map((id) => ({ id, label: t[id] })), set: (v) => on.gallon(v as Gallon) });
+  }
+  const unplaced = placing.left.filter((c) => c.item).map((c) => c.thing);
+  if (unplaced.length) say(t.left, { list: list(unplaced) });
+  if (reading.wants.thrusters) say(t.thrusters[reading.wants.thrusters]);
+  if (reading.wants.fins) say(t.fins, { n: reading.wants.fins });
+  if (reading.skipped.length) say(t.skipped, { list: reading.skipped.join(", ") });
+  if (reading.changes) {
+    say(t.gear);
+    out.push({ kind: "button", primary: true, label: t.apply, onTap: on.apply });
+  } else say(t.nothing);
+  out.push({ kind: "button", label: t.close, onTap: on.close });
+  return out;
 }

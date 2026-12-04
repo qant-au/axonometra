@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GearSpec } from "../hull/gear.ts";
 import type { ModuleField } from "../modules.ts";
+import { noDetails, type VesselDetails } from "../wizard/details.ts";
 import { vesselDefaults, vesselPlan } from "../wizard/flow.ts";
-import { draftFields, gearFields, lieFields } from "./gear-fields.ts";
+import { designFloat } from "./check.ts";
+import { draftFields, gearFields, lieFields, readFields } from "./gear-fields.ts";
 import { drivesOf, enginesOf, propellerReport } from "./gear-fit.ts";
 import { vesselFloat } from "./load.ts";
+import { applyReading, readHerData } from "./place.ts";
 import type { VesselSpec } from "./spec.ts";
 
 type Select = Extract<ModuleField, { kind: "select" }>;
@@ -265,4 +268,108 @@ test("draft fields: her draft follows her outboards, down or tilted, by their re
   // one outboard alone is said as one
   const one = vesselPlan({ ...vesselDefaults("fishing-boat-6.5m"), engines: 1 });
   assert.match(draftFields(one, one.vessel as VesselSpec, {}, "en", () => {}, () => {}).find((f) => f.kind === "text")!.text as string, /^Draft now: 0\.80 m, to her outboard\. Now: outboard down\. /);
+});
+
+test("read fields: the button that asks; then the report of a reading before anything changes, and the button that makes the change only where there is one", () => {
+  const plan = vesselPlan({ ...vesselDefaults("planing-cruiser"), engines: 0 });
+  const taps: string[] = [];
+  const on = { read: () => taps.push("read"), apply: () => taps.push("apply"), close: () => taps.push("close"), gallon: (to: string) => taps.push(to) };
+  const name = (type: string) => `<${type.split(":").pop()}>`;
+  const tap = (rows: ModuleField[], label: string) => rows.flatMap((f) => (f.kind === "button" && f.label === label ? [f] : []))[0].onTap();
+  const texts = (rows: ModuleField[]) => rows.flatMap((f) => (f.kind === "text" ? [f.text] : []));
+
+  const closed = readFields(null, plan, plan.vessel, "en", name, on);
+  assert.deepEqual(closed.map((f) => [f.kind, f.kind === "heading" ? f.text : f.kind === "button" ? f.label : ""]), [["heading", "Her Data"], ["button", "Read Her Data"]]);
+  tap(closed, "Read Her Data");
+  assert.deepEqual(readFields(null, plan, plan.vessel, "de", name, on).map((f) => (f.kind === "heading" ? f.text : f.kind === "button" ? f.label : "")), ["Bootsdaten", "Bootsdaten einlesen"]);
+
+  // a made-up boat: tanks in gallons that do not say which, a tank too large for cubic metres, a well, engines that say nothing
+  const details: VesselDetails = {
+    ...noDetails(),
+    length: 12.4,
+    beam: 3.9,
+    displacement: 9000,
+    zones: [{ id: "saloon" }, { id: "engineRoom", name: "Engine Room" }],
+    tanks: [
+      { id: "fuel.port", fluid: "fuel", path: "tanks.fuel.port", name: "Port Fuel", capacity: 100, units: "gal" },
+      { id: "fuel.starboard", fluid: "fuel", path: "tanks.fuel.starboard", capacity: 100, units: "gal" },
+      { id: "freshWater.main", fluid: "freshWater", path: "tanks.freshWater.main", capacity: 300 },
+      { id: "liveWell.well", fluid: "liveWell", path: "tanks.liveWell.well", capacity: 0.1 },
+    ],
+    engines: [{ id: "port", path: "propulsion.port" }, { id: "starboard", path: "propulsion.starboard" }],
+    generators: [{ id: "generator1", path: "propulsion.generator1", power: 9000 }],
+    batteries: [{ id: "house", path: "electrical.batteries.house" }],
+    thrusters: [{ id: "bowThruster", path: "propulsion.bowThruster", at: "bow" }],
+    stabilisers: [{ id: "gyro", kind: "gyro" }],
+  };
+  const reading = readHerData(plan, plan.vessel, details, {});
+  const rows = readFields(reading, plan, plan.vessel, "en", name, on);
+  const said = texts(rows);
+  assert.equal(said[0], `From her data: length 12.40 m, beam 3.90 m, displacement 9.0 t. Her plan's hull is 12.00 m long and displaces ${designFloat(plan.vessel).displacement.toFixed(1)} t as drawn; it is not changed to her data.`);
+  assert.deepEqual(said.slice(1, 10), [
+    "Spaces her data names, listed and not drawn: saloon, Engine Room.",
+    "To be added:",
+    "propulsion.port: <inboard_21kw>, on Bilge.",
+    "propulsion.starboard: <inboard_21kw>, on Bilge.",
+    "Port Fuel: <fuel_tank_diesel> for 379 L, on Bilge.",
+    "tanks.fuel.starboard: <fuel_tank_diesel> for 379 L, on Bilge.",
+    "tanks.freshWater.main: <fresh_water_tank> for 300 L, on Bilge.",
+    "propulsion.generator1: <generator_7kw>, on Bilge.",
+    "electrical.batteries.house: <battery_agm_105ah>, on Bilge.",
+  ]);
+  assert.deepEqual(said.slice(10), [
+    "Capacity too large to be cubic metres, read as litres: tanks.freshWater.main.",
+    "Capacity in gallons that do not say which: Port Fuel, tanks.fuel.starboard.",
+    "Her data does not say which fuel; taken as diesel, or petrol where all her engines are outboards: Port Fuel, tanks.fuel.starboard.",
+    "Not said to be an outboard, so an inboard: propulsion.port, propulsion.starboard.",
+    "No power or capacity in her data, so the smallest of its kind: propulsion.port, propulsion.starboard, electrical.batteries.house.",
+    "Nothing in the library for it, left off: tanks.liveWell.well.",
+    "Her data has a thruster: her gear is proposed with one at her bow.",
+    "In her data and not drawn: gyro.",
+    "Her gear is proposed again for what she then carries.",
+  ]);
+  // the gallon is chosen under the line that names the tanks in gallons, and the change is made by the one primary button
+  const gallon = rows.flatMap((f) => (f.kind === "select" ? [f] : []));
+  assert.deepEqual(gallon.map((f) => [f.label, f.value, f.options.map((o) => o.label)]), [["A Gallon Is", "us", ["The US Gallon", "The Imperial Gallon"]]]);
+  assert.equal(texts(rows.slice(0, rows.indexOf(gallon[0]))).at(-1), "Capacity in gallons that do not say which: Port Fuel, tanks.fuel.starboard.");
+  gallon[0].set("imperial");
+  assert.deepEqual(rows.flatMap((f) => (f.kind === "button" ? [[f.label, !!f.primary]] : [])), [["Add To Her Plan", true], ["Close", false]]);
+  tap(rows, "Add To Her Plan");
+  tap(rows, "Close");
+  assert.deepEqual(taps, ["read", "imperial", "apply", "close"]);
+  // read as imperial gallons, the same tanks hold more
+  const imperial = readFields(readHerData(plan, plan.vessel, details, {}, "imperial"), plan, plan.vessel, "en", name, on, "imperial");
+  assert.ok(texts(imperial).includes("Port Fuel: <fuel_tank_diesel> for 455 L, on Bilge."));
+  assert.equal(imperial.flatMap((f) => (f.kind === "select" ? [f.value] : []))[0], "imperial");
+
+  // once it is on her plan: what is there already, what is still left off, and nothing to do
+  const next = structuredClone(plan);
+  applyReading(next, reading);
+  const after = readFields(readHerData(next, next.vessel, details, {}), next, next.vessel, "en", name, on);
+  assert.deepEqual(texts(after).slice(2), [
+    "On her plan already: Port Fuel, tanks.fuel.starboard, tanks.freshWater.main, propulsion.port, propulsion.starboard, propulsion.generator1, electrical.batteries.house.",
+    "Nothing in the library for it, left off: tanks.liveWell.well.",
+    "In her data and not drawn: gyro.",
+    "Nothing to add or to link.",
+  ]);
+  assert.deepEqual(after.flatMap((f) => (f.kind === "button" ? [f.label] : [])), ["Close"]);
+
+  // in German the same rows, every one filled
+  const german = readFields(reading, plan, plan.vessel, "de", name, on);
+  assert.deepEqual(german.map((f) => f.kind), rows.map((f) => f.kind));
+  assert.ok(texts(german).includes("Port Fuel: <fuel_tank_diesel> für 379 L, auf Bilge."));
+  for (const text of [...said, ...texts(german), ...texts(after)]) assert.ok(!/[{}]/.test(text), text);
+
+  // a boat whose data names nothing she carries, and none of her measures
+  const none = texts(readFields(readHerData(plan, plan.vessel, noDetails(), {}), plan, plan.vessel, "en", name, on));
+  assert.ok(none[0].startsWith("Her data gives none of her measures. Her plan's hull is 12.00 m long"));
+  assert.deepEqual(none.slice(1), ["Her data names no tank, engine, generator or battery.", "Nothing to add or to link."]);
+
+  // outboards that move over for one more, and links for what is on her plan
+  const open = vesselPlan({ ...vesselDefaults("fishing-boat-6.5m"), engines: 1 });
+  const one = { ...noDetails(), engines: [{ id: "port", path: "propulsion.port", kind: "outboard" as const }, { id: "starboard", path: "propulsion.starboard", kind: "outboard" as const }] };
+  const more = texts(readFields(readHerData(open, open.vessel, one, { "binary_sensor.sk_propulsion_port_running": { attributes: { signalk_path: "propulsion.port" } } }), open, open.vessel, "en", name, on));
+  assert.ok(more.includes("On her plan already: propulsion.port."));
+  assert.ok(more.includes("Her outboards move along her transom to share it."));
+  assert.ok(more.includes("Her data's readings are linked to the items on her plan that are hers."));
 });

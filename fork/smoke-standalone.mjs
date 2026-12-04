@@ -376,6 +376,8 @@ try {
     const thrusters = () => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog label.fp3d-field")].find((l) => l.textContent.trim().startsWith("Thrusters"))?.querySelector("select");
     const said = (start) => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog p.fp3d-sub")].map((el) => el.textContent.trim()).find((t) => t.startsWith(start)) ?? null;
     const out = { draft: said("Draft as drawn"), lies: said("Heel: "), asked: !!thrusters() };
+    // with no boat's data behind the host, reading it is not offered (frontend/src/vessel/in-editor.ts)
+    out.reads = [...ed.shadowRoot.querySelectorAll(".fp3d-dialog button.fp3d-btn")].some((b) => b.textContent.trim() === "Read Her Data");
     const lie = () => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog label.fp3d-check")].find((l) => l.textContent.includes("Show her heel and trim in 3D"))?.querySelector("input");
     out.heels = lie()?.checked ?? null;
     lie()?.click();
@@ -396,6 +398,7 @@ try {
   if (!/^Heel: .+ Trim: .+/.test(gear.lies ?? "")) failures.push(`the house settings say of how she lies: ${JSON.stringify(gear.lies)}`);
   if (gear.heels !== true || gear.upright !== true || geared.settings.upright !== true) failures.push(`the switch for her heel and trim read ${gear.heels}, then ${gear.upright === null ? null : !gear.upright}, and the plan kept upright as ${JSON.stringify(geared.settings.upright)}`);
   if (gear.draft !== "Draft as drawn: 0.36 m, to her hull.") failures.push(`the house settings say of her draft: ${JSON.stringify(gear.draft)}`);
+  if (gear.reads) failures.push("the house settings offer to read her data where the host has no boat's data");
   if (!gear.asked || gear.shown !== "bow" || fitted?.thrusters?.length !== 1) failures.push(`asking for a bow thruster in the house settings left her gear as ${JSON.stringify(fitted)} (the field reads ${JSON.stringify(gear.shown)})`);
 
   // the bilge level has no rooms: the editor draws the inside of the plating there, at its top and three heights below
@@ -636,6 +639,53 @@ try {
     await new Promise((ok) => setTimeout(ok, 4000));
     const rising = await lowered();
     if (down !== -0.25 || !(rising > -0.25 && rising < -0.15)) failures.push(`her sonar, lowered by her plan, is at ${down} m; 4 s after her plan raised it, at ${rising} m`);
+
+    // her data read into her plan (frontend/src/vessel/place.ts): the house settings offer it, since this host has a
+    // boat's data behind it. The report says what is to be added before anything changes: the fresh water tank her
+    // data has and her plan has not, of the 200 L her data gives it. Her data's bow thruster asks for nothing, since
+    // she has one. The button makes it one change of the plan: the tank on her bilge level, linked to its level, where
+    // the placement check has nothing to say of it. Read again, there is nothing to add.
+    const readIn = await page.evaluate(async () => {
+      const settle = (ms = 250) => new Promise((ok) => setTimeout(ok, ms));
+      const root = window.axonometra.element.shadowRoot;
+      [...root.querySelectorAll(".fp3d-seg button")].find((b) => b.textContent.trim() === "Editor")?.click();
+      for (let i = 0; i < 60 && !root.querySelector("axonometra-editor")?.shadowRoot?.querySelector("svg"); i++) await settle();
+      const ed = root.querySelector("axonometra-editor");
+      ed.shadowRoot.querySelector(".fp3d-seg-settings button").click();
+      await settle();
+      [...ed.shadowRoot.querySelectorAll(".fp3d-set-item")].find((b) => b.textContent.includes("House"))?.click();
+      await settle();
+      ed.shadowRoot.querySelector(".fp3d-dialog details")?.setAttribute("open", "");
+      const button = (label) => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog button.fp3d-btn")].find((b) => b.textContent.trim() === label);
+      const said = () => [...ed.shadowRoot.querySelectorAll(".fp3d-dialog p.fp3d-sub")].map((el) => el.textContent.trim().replace(/\s+/g, " "));
+      const report = () => said().filter((t) => /^(On her plan already|To be added|tanks\.|Her data has a thruster|Nothing to add)/.test(t));
+      for (let i = 0; i < 60 && !button("Read Her Data"); i++) await settle();
+      const out = { offered: !!button("Read Her Data"), undo: ed.past.length };
+      button("Read Her Data")?.click();
+      for (let i = 0; i < 60 && !button("Close"); i++) await settle();
+      out.report = report();
+      button("Add To Her Plan")?.click();
+      await settle(2500);
+      out.undo = ed.past.length - out.undo;
+      out.after = [report(), !!button("Add To Her Plan")];
+      button("Close")?.click();
+      await settle();
+      out.closed = !!button("Read Her Data") && !button("Close");
+      ed.shadowRoot.querySelector(".fp3d-dialog-head button")?.click();
+      ed._tool = "furniture";
+      await settle(2500);
+      out.placement = [...ed.shadowRoot.querySelectorAll("h3")].some((h) => h.textContent.trim() === "Placement");
+      const { building } = await window.axonometra.element.hass.callWS({ type: "axonometra/building/get" });
+      out.added = building.floors.flatMap((f) => f.furniture.filter((i) => i.id.startsWith("furniture_sk_")).map((i) => [f.name, i.id, i.type.split(":").pop(), Math.round(i.w * i.d * i.h * 1000), i.binds]));
+      out.thrusters = building.vessel.gear?.thrusters?.length ?? 0;
+      return out;
+    });
+    const READ = '["On her plan already: tanks.fuel.0, propulsion.port.","To be added:","tanks.freshWater.0: Fresh Water Tank for 200 L, on Bilge."]';
+    if (!readIn.offered || JSON.stringify(readIn.report) !== READ) failures.push(`reading her data is ${readIn.offered ? "" : "not "}offered, and its report says ${JSON.stringify(readIn.report)}`);
+    if (readIn.undo !== 1 || JSON.stringify(readIn.after) !== '[["On her plan already: tanks.fuel.0, tanks.freshWater.0, propulsion.port.","Nothing to add or to link."],false]' || !readIn.closed)
+      failures.push(`reading her data made ${readIn.undo} changes, left its report at ${JSON.stringify(readIn.after)}, and ${readIn.closed ? "closed" : "did not close"}`);
+    if (JSON.stringify(readIn.added) !== '[["Bilge","furniture_sk_tanks_freshWater_0","fresh_water_tank",200,{"level":"sensor.sk_tanks_fresh_water_0_current_level"}]]' || readIn.thrusters !== 1 || readIn.placement)
+      failures.push(`her data was read into her plan as ${JSON.stringify(readIn.added)}, with ${readIn.thrusters} thrusters, and the placement list ${readIn.placement ? "has something to say" : "is empty"}`);
   } finally {
     stream.close();
   }
@@ -648,4 +698,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, moves her propellers, her rudders and her thruster with her data, heels her in the picture with her list, and tilts her outboards and moves her sonar as her plan has them (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, shows her readings and her notifications over her items, moves her propellers, her rudders and her thruster with her data, heels her in the picture with her list, tilts her outboards and moves her sonar as her plan has them, and reads her data into her plan from the house settings (${shots}/standalone-smoke*.png)`);

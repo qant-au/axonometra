@@ -3,13 +3,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MARINE_LIBRARY } from "../host/marine.ts";
+import { runningId, signalId } from "../host/vessel-signals.ts";
 import { examplePlan } from "../plans/examples.ts";
 import type { Building } from "../model.ts";
 import { noDetails, type EngineDetails, type TankDetails, type TankFluid, type VesselDetails } from "../wizard/details.ts";
 import { vesselDefaults, vesselPlan, type VesselBasics } from "../wizard/flow.ts";
 import { designFloat, vesselCheck } from "./check.ts";
 import { MARINE, RECORDS, componentMass } from "./components.ts";
-import { chooseItems, itemFor, placeItems, tankShapes, tankVolume, type Placing } from "./place.ts";
+import { gearCheck } from "./gear-check.ts";
+import { drivesOf, enginesOf, proposeAgain } from "./gear-fit.ts";
+import { applyReading, chooseItems, itemFor, placeItems, readHerData, tankShapes, tankVolume, type Placing } from "./place.ts";
 import { outboardRoom } from "./shell.ts";
 import { vesselOf, type VesselSpec } from "./spec.ts";
 
@@ -334,4 +337,132 @@ test("what is on her plan is stood clear of: an engine from her data beside the 
   assert.deepEqual(vesselCheck(landed(plan, placing), landed(plan, placing).vessel), []);
   assert.deepEqual(placeItems(plan, spec, []), { added: [], moved: [], left: [] });
   assert.equal(placeItems({ floors: [] }, spec, chooseItems(d, spec, 9)).left.length, 7, "a plan with no level has no place for anything");
+});
+
+// ——— the reading ———
+
+/** Her data as the host's signals: a path's own, and for a key under propulsion the one that says whether it runs. */
+const signals = (...paths: string[]) => Object.fromEntries(paths.map((p) => [/^propulsion\.[^.]+$/.test(p) ? runningId(p) : signalId(p), { attributes: { signalk_path: p } }]));
+/** The signals a boat's data has for what it says she carries: each tank's level, each engine and generator, each bank's charge. */
+const signalsOf = (d: VesselDetails) => signals(...d.tanks.map((t) => `${t.path}.currentLevel`), ...[...d.engines, ...d.generators].map((e) => e.path!), ...d.batteries.map((b) => `${b.path}.capacity.stateOfCharge`));
+const itemsOf = (plan: Building) => plan.floors.flatMap((f) => f.furniture);
+
+test("reading her data lands each of five boats, every item linked to its thing and her gear proposed for her engines; read again there is nothing to do, and applied again nothing is added twice", () => {
+  for (const name of Object.keys(BOATS)) {
+    const { plan, spec, details: d } = boat(name);
+    const states = signalsOf(d);
+    const before = JSON.stringify(plan);
+    const reading = readHerData(plan, spec, d, states);
+    assert.equal(JSON.stringify(plan), before, `${name}: a reading changes nothing`);
+    assert.ok(reading.changes, name);
+    assert.deepEqual([reading.here, reading.placing.left, reading.links], [[], [], []], name);
+
+    const next = structuredClone(plan);
+    applyReading(next, reading);
+    assert.deepEqual(vesselCheck(next, next.vessel), [], `${name}: the placement check has nothing to say`);
+    assert.equal(itemsOf(next).length, reading.chosen.length, name);
+    for (const c of reading.chosen) {
+      const binds = Object.values(itemsOf(next).find((it) => it.id === itemFor(c.thing))!.binds ?? {});
+      assert.ok(binds.length > 0, `${name}: ${c.thing} is linked`);
+      for (const id of binds) assert.ok(states[id].attributes.signalk_path.startsWith(c.thing), `${name}: ${c.thing} reads its own thing`);
+    }
+    // her gear is what the wizard proposes for as many inboards on this hull, and her transom is cut for her outboards
+    const inboards = d.engines.filter((e) => e.kind !== "outboard").length;
+    const wizard = vesselPlan({ ...vesselDefaults(BOATS[name].hull), ...BOATS[name].measures, engine: inboards ? "inboard" : "outboard", engines: d.engines.length });
+    assert.deepEqual(drivesOf(next.vessel.gear).map((drive) => drive.kind), drivesOf(wizard.vessel.gear).map((drive) => drive.kind), `${name}: her drives`);
+    assert.equal(next.vessel.outboards, wizard.vessel.outboards, `${name}: her outboards`);
+    assert.deepEqual(gearCheck(next.vessel), gearCheck(wizard.vessel), `${name}: the gear check`);
+
+    const again = readHerData(next, next.vessel, d, states);
+    assert.equal(again.changes, false, `${name}: read again`);
+    assert.deepEqual([again.placing.added, again.placing.moved, again.links], [[], [], []], name);
+    assert.deepEqual(again.here.map((h) => [h.thing, h.item]), reading.chosen.map((c) => [c.thing, itemFor(c.thing)]), name);
+    assert.equal(again.vessel, next.vessel, `${name}: her recipe is left as it is`);
+    const twice = structuredClone(next);
+    applyReading(twice, again);
+    applyReading(twice, reading);
+    assert.deepEqual(twice, next, `${name}: applied again`);
+  }
+});
+
+test("what is on her plan already is hers by its link, made or still to make, and is not added again; a thing with no reading is known again by the item a reading added", () => {
+  // a cruiser with the wizard's two inboards, not yet linked: they are her data's two engines
+  const d = boat("cruiser").details;
+  const plan = vesselPlan({ ...vesselDefaults("planing-cruiser"), engines: 2 });
+  const [port, starboard] = itemsOf(plan).sort((a, b) => a.z - b.z);
+  const reading = readHerData(plan, plan.vessel, d, signalsOf(d));
+  assert.deepEqual(reading.here.map((h) => [h.thing, h.item]), [["propulsion.port", port.id], ["propulsion.starboard", starboard.id]]);
+  assert.deepEqual(reading.links.map((l) => [l.item, l.thing]), [[port.id, "propulsion.port"], [starboard.id, "propulsion.starboard"]]);
+  assert.deepEqual(reading.placing.added.map((a) => a.thing).sort(), ["electrical.batteries.house", "tanks.blackWater.main", "tanks.freshWater.main", "tanks.fuel.port", "tanks.fuel.starboard"]);
+  const next = structuredClone(plan);
+  applyReading(next, reading);
+  assert.equal(itemsOf(next).length, 7);
+  assert.deepEqual(itemsOf(next).find((it) => it.id === port.id)!.binds, { running: runningId("propulsion.port") });
+  assert.deepEqual(vesselCheck(next, next.vessel), []);
+  assert.equal(readHerData(next, next.vessel, d, signalsOf(d)).changes, false);
+
+  // with no signal of hers at all, nothing on her plan is known to be hers: all of it is added, with no link, and
+  // read again each is known by its item
+  const bare = readHerData(plan, plan.vessel, d, {});
+  assert.deepEqual([bare.here, bare.links], [[], []]);
+  assert.equal(bare.placing.added.length + bare.placing.left.length, 7);
+  assert.ok(bare.placing.added.every((a) => !a.item.binds));
+  const added = structuredClone(plan);
+  applyReading(added, bare);
+  const then = readHerData(added, added.vessel, d, {});
+  assert.equal(then.changes, false);
+  assert.deepEqual(then.here.map((h) => h.item), bare.placing.added.map((a) => a.item.id).sort((a, b) => then.chosen.findIndex((c) => itemFor(c.thing) === a) - then.chosen.findIndex((c) => itemFor(c.thing) === b)));
+});
+
+test("her gear is asked for the thrusters and fins her data has and she has not, and never for less; what no proposal has is named and not drawn", () => {
+  const plan = vesselPlan({ ...vesselDefaults("semi-displacement-cruiser"), length: 20, beam: 5.4, draft: 1.5 });
+  const read = (d: Partial<VesselDetails>, p: Building & { vessel: VesselSpec } = plan) => readHerData(p, p.vessel, details(d), {});
+  const thruster = (id: string, at?: "bow" | "stern") => ({ id, path: `propulsion.${id}`, at });
+  const fin = (id: string) => ({ id, kind: "fins" as const });
+
+  let r = read({ thrusters: [thruster("bowThruster", "bow")] });
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{ thrusters: "bow" }, [], true]);
+  assert.equal(r.vessel.gear?.thrusters?.length, 1);
+  assert.equal(plan.vessel.gear?.thrusters, undefined, "her plan is as it was");
+  for (const pair of [[thruster("bowThruster", "bow"), thruster("sternThruster", "stern")], [thruster("thruster1"), thruster("thruster2")]]) {
+    r = read({ thrusters: pair });
+    assert.deepEqual(r.wants, { thrusters: "both" });
+    assert.equal(r.vessel.gear?.thrusters?.length, 2);
+  }
+  // a thruster at her stern alone is no part of a proposal
+  r = read({ thrusters: [thruster("sternThruster", "stern")] });
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{}, ["propulsion.sternThruster"], false]);
+  assert.equal(r.vessel, plan.vessel);
+
+  r = read({ stabilisers: [fin("stabiliser")] });
+  assert.deepEqual(r.wants, { fins: 2 });
+  assert.equal(r.vessel.gear?.fins?.length, 2);
+  assert.deepEqual(read({ stabilisers: [1, 2, 3, 4].map((n) => fin(`fin${n}`)) }).wants, { fins: 4 });
+  r = read({ stabilisers: [{ id: "gyro", kind: "gyro" }, { id: "stabiliser" }] });
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{}, ["gyro", "stabiliser"], false]);
+
+  // she has both thrusters and four fins: her data's one thruster and one pair ask for nothing
+  const fitted = structuredClone(plan);
+  fitted.vessel.gear = proposeAgain(fitted.vessel, enginesOf(fitted), { thrusters: "both", fins: 4 });
+  r = read({ thrusters: [thruster("bowThruster", "bow")], stabilisers: [fin("stabiliser")] }, fitted);
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{}, [], false]);
+  // and with a bow thruster, her data's two ask for the other
+  fitted.vessel.gear = proposeAgain(fitted.vessel, enginesOf(fitted), { thrusters: "bow", fins: undefined });
+  assert.deepEqual(read({ thrusters: [thruster("bowThruster", "bow")] }, fitted).wants, {});
+  assert.deepEqual(read({ thrusters: [thruster("bowThruster", "bow"), thruster("sternThruster", "stern")] }, fitted).wants, { thrusters: "both" });
+
+  // a catamaran is given neither
+  r = read({ thrusters: [thruster("bowThruster", "bow")], stabilisers: [fin("stabiliser")] }, boat("catamaran").plan);
+  assert.deepEqual([r.wants, r.skipped, r.changes], [{}, ["propulsion.bowThruster", "stabiliser"], false]);
+});
+
+test("what the library has no item for, and what has no place, are left off and named, the first before the second", () => {
+  const { plan, spec, details: d } = boat("open");
+  const reading = readHerData(plan, spec, { ...d, tanks: [...d.tanks, tank("freshWater", "huge", 1.2), tank("liveWell", "well", 0.05)] }, {});
+  assert.deepEqual(reading.placing.left.map((c) => [c.thing, c.item]), [["tanks.liveWell.well", null], ["tanks.freshWater.huge", "fresh_water_tank"]]);
+  assert.equal(reading.placing.added.length, 3);
+  const next = structuredClone(plan);
+  applyReading(next, reading);
+  assert.deepEqual(vesselCheck(next, next.vessel), []);
+  assert.equal(next.vessel.outboards, 1);
 });

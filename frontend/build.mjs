@@ -199,9 +199,11 @@ function copyFonts() {
 // Axonometra: the vessel bundle 108 KB on 2026-12-04 (was 104): how she lies is worked out there from her data and her load, what is in a tank is cut level with the sea, and the settings say both in two languages
 // Axonometra: the vessel bundle 112 KB on 2026-12-04 (was 108): the one state for what lowers or tilts of her is worked out there, an outboard's reach as it tilts, and her draft's own rows in two languages
 // Axonometra: the wizard 128 KB on 2026-12-04 (was 120): the proposal it carries fits those drives and rudders as well
+// Axonometra: the vessel bundle 128 KB on 2026-12-04 (was 112): a boat's data is read into her plan there: the library's item for each thing of hers, a place for each by the placement check's own rules, and the report of it in two languages
+// Axonometra: the editor 1164 KB on 2026-12-04 (was 1160): it asks the host for what a boat's data says of her, and holds the reading that is open in the plan settings
 // Axonometra: 3D 934 KB on 2026-12-04 (was 930): a vessel plan's layer draws from her readings what no pack part can (a tank's contents, a battery's gauge, an outboard's tilt) and asks for its own frames while a live part moves
 // Axonometra: 3D 936 KB on 2026-12-04 (was 934): the layer turns the view to the water as she heels, slides her sonar at its maker's rate and tilts an outboard that has no reading as her plan has it
-const BUDGET = { "axonometra-wizard.js": 128 * 1024, "axonometra.js": 870 * 1024, "axonometra-fun.js": 40 * 1024, "axonometra-voice.js": 60 * 1024, "axonometra-locate.js": 164 * 1024, "axonometra-osm.js": 20 * 1024, "axonometra-timetravel.js": 120 * 1024, "axonometra-3d.js": 936 * 1024, "axonometra-editor.js": 1160 * 1024, "axonometra-card-editor.js": 340 * 1024, "axonometra-vessel.js": 112 * 1024 };
+const BUDGET = { "axonometra-wizard.js": 128 * 1024, "axonometra.js": 870 * 1024, "axonometra-fun.js": 40 * 1024, "axonometra-voice.js": 60 * 1024, "axonometra-locate.js": 164 * 1024, "axonometra-osm.js": 20 * 1024, "axonometra-timetravel.js": 120 * 1024, "axonometra-3d.js": 936 * 1024, "axonometra-editor.js": 1164 * 1024, "axonometra-card-editor.js": 340 * 1024, "axonometra-vessel.js": 128 * 1024 };
 
 copyFonts();
 if (watch) {
