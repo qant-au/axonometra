@@ -21,6 +21,14 @@ test("a vessel plan's 3D view may turn under her hull", () => {
   assert.ok(controls.includes("(lean < 0 ? Math.min(-0.35, lean) : Math.max(0.35, lean))"), "controls.ts: a pan from under the horizon follows the pointer");
 });
 
+test("the 3D view shows no card over a vessel's item from under her", () => {
+  const viewer = read("../viewer/viewer3d.ts");
+  assert.ok(
+    viewer.includes("        const facing = toCamera.normalize().dot(new Vector3(a.n[0], a.n[1], a.n[2])) >= 0;\n        // Axonometra: seen from under a vessel, a card over one of her items would show its back: it is not shown\n        if (!facing && a.n[1] === 1 && this.vessel.shown) return this.anchorCb!(i, 0, 0, false, 1, true);\n"),
+    "viewer3d.ts: cards from under her",
+  );
+});
+
 test("the 3D view hands a vessel plan's layer the live states, and steps it after its own live parts", () => {
   const viewer = read("../viewer/viewer3d.ts");
   const states = "  setLiveStates(states: Record<string, HassEntity>, own: (furnitureId: string) => string | null): void {\n    this.vessel.live(states);\n";

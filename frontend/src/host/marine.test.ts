@@ -2,18 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KINDS } from "../library-index.ts";
 import { isPackHeater, isPackSensor, isRobotVacuum, packMotion, packType } from "../packs.ts";
+import { MODULE_API } from "../modules.ts";
 import { MARINE_PACK, RECORDS, SLOT, slotsOf } from "../vessel/components.ts";
 import { MARINE_LIBRARY } from "./marine.ts";
 
 const { items } = MARINE_LIBRARY;
 const ROLES = ["body", "fabric", "cushion", "wood", "white", "front", "metal", "dark", "glass", "plant", "pot", "accent"];
 
-test("marine: the pack is plain furniture data, with nothing a shop would have to sign", () => {
+test("marine: the pack is furniture data and the host's own module, with nothing a shop would have to sign", () => {
   assert.equal(MARINE_LIBRARY.id, MARINE_PACK);
   assert.match(MARINE_LIBRARY.id, /^[a-z0-9][a-z0-9_.-]{0,39}$/);
   assert.ok(!MARINE_LIBRARY.id.startsWith("mastershort."));
   assert.equal(MARINE_LIBRARY.features, undefined);
-  assert.equal(MARINE_LIBRARY.module, undefined);
+  // its module is the host's own code (marine-module.ts), so it is approved as it stands
+  assert.deepEqual(MARINE_LIBRARY.module, { api: MODULE_API, kind: "readings", approved: true });
+  assert.equal(MARINE_LIBRARY.release, 1);
   assert.ok((MARINE_LIBRARY.description ?? "").length <= 400);
   assert.ok(items.length > 40 && items.length <= 200, `${items.length} items`);
 });

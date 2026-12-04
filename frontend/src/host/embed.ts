@@ -14,7 +14,7 @@ export { createHass } from "./hass.ts";
 export { browserPlans, browserStore, memoryStore } from "./store.ts";
 export { staticSignals } from "./signals.ts";
 export { signalK, streamUrl } from "./signalk.ts";
-export { runningId, signalId, vesselSignals } from "./vessel-signals.ts";
+export { NOTIFICATIONS_ID, runningId, signalId, vesselSignals, type StandingNotification } from "./vessel-signals.ts";
 export { matchPath, vesselStore, zoneOf } from "../vessel/state.ts";
 export type { HostOptions, PlanStore, SavedPlan, SavedPlans, SignalSource } from "./types.ts";
 export type { SignalKOptions, SignalKPath, SignalKSocket, SignalKStatus, SignalKVessel } from "./signalk.ts";

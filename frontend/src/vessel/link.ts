@@ -14,7 +14,7 @@
 import type { Floor, Furniture } from "../model.ts";
 import type { ModuleField } from "../modules.ts";
 import type { HassEntity } from "../types.ts";
-import { SLOT, recordOf, slotsOf, type ComponentRecord } from "./components.ts";
+import { SLOT_READING, recordOf, slotsOf, type ComponentRecord } from "./components.ts";
 
 export interface Link {
   floor: string;
@@ -32,9 +32,6 @@ export interface Links {
 }
 
 type States = Record<string, Pick<HassEntity, "attributes"> | undefined>;
-
-/** Where under a thing's key each slot's reading is. Whether it runs is a signal on the key itself (host/vessel-signals.ts). */
-const READING: Record<string, string> = { [SLOT.level]: ".currentLevel", [SLOT.running]: "", [SLOT.tilt]: ".drive.trimState", [SLOT.charge]: ".capacity.stateOfCharge", [SLOT.charging]: ".current" };
 
 /** What of her data an item can be linked to: a tank with a level, what says whether it runs, a battery with its charge or its current. */
 const THING = /^(?:(tanks\.[^.]+\.[^.]+)\.currentLevel|(propulsion\.[^.]+)|(electrical\.batteries\.[^.]+)\.(?:capacity\.stateOfCharge|current))$/;
@@ -93,7 +90,7 @@ export function proposeLinks(building: unknown, states: States): Links {
   for (const p of placed)
     for (const slot of p.slots) {
       const at = path.get(p.item.binds?.[slot] ?? "");
-      const thing = at?.endsWith(READING[slot]) ? at.slice(0, at.length - READING[slot].length) : undefined;
+      const thing = at?.endsWith(SLOT_READING[slot]) ? at.slice(0, at.length - SLOT_READING[slot].length) : undefined;
       if (!thing || !things.includes(thing)) continue;
       taken.add(thing);
       p.thing ??= thing;
@@ -113,7 +110,7 @@ export function proposeLinks(building: unknown, states: States): Links {
   for (const p of placed) {
     const before = links.length;
     for (const slot of p.slots) {
-      const id = p.thing && !p.item.binds?.[slot] ? signal.get(p.thing + READING[slot]) : undefined;
+      const id = p.thing && !p.item.binds?.[slot] ? signal.get(p.thing + SLOT_READING[slot]) : undefined;
       if (id) links.push({ floor: p.floor.id, item: p.item.id, slot, signal: id, thing: p.thing! });
     }
     if (links.length === before && !p.slots.some((slot) => p.item.binds?.[slot])) open.push({ floor: p.floor.id, item: p.item.id });

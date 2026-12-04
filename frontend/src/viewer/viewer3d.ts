@@ -6400,6 +6400,8 @@ export class FloorplanViewer {
           return;
         }
         const facing = toCamera.normalize().dot(new Vector3(a.n[0], a.n[1], a.n[2])) >= 0;
+        // Axonometra: seen from under a vessel, a card over one of her items would show its back: it is not shown
+        if (!facing && a.n[1] === 1 && this.vessel.shown) return this.anchorCb!(i, 0, 0, false, 1, true);
         v.copy(p).project(this.camera);
         const off = v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3;
         // a fixed size in the world: it grows when the camera comes close and shrinks when it moves away

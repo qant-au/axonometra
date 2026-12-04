@@ -1388,7 +1388,7 @@ export class Floorplan3dPanel extends LitElement {
           .central=${ha}
           .scenes=${ha}
           .householdCard=${ha}
-          .showEnergy=${ha}
+          .showEnergy=${ha || !!this.data.packs?.some((p) => p.module)}
           @camera-wall-close=${() => (this._cameraWall = false)}
           @camera-wall-open=${() => (this._cameraWall = true)}
           .clean=${this._clean || this.phoneOn}

@@ -71,6 +71,12 @@ export function slotsOf(r: ComponentRecord): string[] {
 }
 
 /**
+ * Where under a thing of her data each slot's reading is, as Signal K names it (specification, schemas/groups). Whether
+ * a thing runs is no path of hers: it is a signal the host makes on the thing's own key (host/vessel-signals.ts).
+ */
+export const SLOT_READING: Record<string, string> = { [SLOT.level]: ".currentLevel", [SLOT.running]: "", [SLOT.tilt]: ".drive.trimState", [SLOT.charge]: ".capacity.stateOfCharge", [SLOT.charging]: ".current" };
+
+/**
  * How far an outboard tilts, from upright to fully up (degrees). Suzuki, whose outboards the library draws, publishes
  * no angle. Yamaha's specifications for its in-line four outboards give "Degree of Tilt 70°"
  * (yamahaoutboards.com/outboards/350-150-hp/in-line-4, read in December 2026).

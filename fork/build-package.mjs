@@ -49,7 +49,9 @@ const HOME_ASSISTANT_ONLY = ["axonometra-card-editor.js", "axonometra-locate.js"
 const BUDGETS = { "index.js": 48 * 1024, "plans.js": 72 * 1024, "marine.js": 64 * 1024 };
 // whole folder 6.5 MB with upstream 3.4.1 (was 5 MB, at 2.0.4): its new editor and 3D features, Slovak and Turkish,
 // the texts the new features brought in every language, and the OpenStreetMap chunk
-const TOTAL_BUDGET = 6.5 * 1024 * 1024;
+// 6.75 MB on 2026-12-04 (was 6.5): a vessel's live data, which is her signals, the links to her items, the marine
+// library's live parts and its readings module, with room for the rest of that work
+const TOTAL_BUDGET = 6.75 * 1024 * 1024;
 
 if (!existsSync(join(engine, "axonometra.js"))) {
   console.error(`no engine bundles in ${engine}: run npm run build in frontend/ first`);

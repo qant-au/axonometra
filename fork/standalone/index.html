@@ -26,7 +26,8 @@
       // being worked on. ?fresh starts an empty one in memory (nothing kept); ?ha shows the parts that need a Home
       // Assistant behind the host (off by default: there is none here); ?example=<name> opens one of the example
       // plans in memory (frontend/src/plans/examples.ts). The marine library (frontend/src/host/marine.ts) is a
-      // furniture pack this page has built in, fetched when the planner first asks for its packs.
+      // furniture pack this page has built in, fetched when the planner first asks for its packs, and with it the
+      // code of its module, which shows her readings (frontend/src/host/marine-module.ts).
       // ?signalk=<server> follows that Signal K server's stream for its own vessel (http://localhost:3000) and gives
       // her readings to the plan as signals (frontend/src/host/vessel-signals.ts). The address carries no token: a
       // server with security on is for an embedding page of its own, which can keep one.
@@ -34,6 +35,7 @@
 
       const params = new URLSearchParams(location.search);
       const example = params.get("example");
+      const marine = () => import("./axonometra-marine.js");
       const server = params.get("signalk");
       const memory = example ? memoryStore({ building: (await import("./axonometra-plans.js")).examplePlan(example).building }) : params.has("fresh") ? memoryStore() : null;
       const kept = browserPlans(params.get("plan"), (name) => {
@@ -43,7 +45,8 @@
       // a plan in memory offers no saved ones: opening one would not keep its edits
       window.axonometra = await mountAxonometra(document.querySelector("#plan"), {
         ...(memory ? { store: memory } : kept),
-        packs: async () => [(await import("./axonometra-marine.js")).MARINE_LIBRARY],
+        packs: async () => [(await marine()).MARINE_LIBRARY],
+        modules: async (pack) => (pack === (await marine()).MARINE_LIBRARY.id ? (await marine()).MARINE_MODULE : null),
         signals: server ? vesselSignals(signalK({ url: server })) : undefined,
         language: params.get("lang") ?? undefined,
         homeAssistant: params.has("ha"),

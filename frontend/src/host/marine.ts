@@ -324,12 +324,19 @@ const items: PackItem[] = [
   ]),
 ];
 
-/** The marine library, as the host hands it to the engine with its other packs. */
+/**
+ * The marine library, as the host hands it to the engine with its other packs. It says it has a module, the one that
+ * shows her readings (marine-module.ts); the host tells the engine so only where it is given that module's code.
+ */
 export const MARINE_LIBRARY: FurniturePack = {
   id: MARINE_PACK,
+  release: 1,
+  module: { api: 1, kind: "readings", approved: true },
   name: "Marine",
   publisher: "Axonometra",
   licensee: null,
   description: "Tanks, engines, generators, batteries, gyro stabilisers, safety gear and deck gear for a plan drawn in a vessel.",
   items,
 };
+
+export { MARINE_MODULE } from "./marine-module.ts";

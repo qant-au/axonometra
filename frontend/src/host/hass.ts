@@ -72,9 +72,21 @@ export async function createHass(options: HostOptions): Promise<HassHandle> {
       case "axonometra/saved/open":
         if (!options.plans) throw unsupported(msg.type);
         return { building: await options.plans.open(String(msg.id)) };
-      // furniture packs: the ones the host has built in (importing others is a later step)
-      case "axonometra/packs/list":
-        return { packs: (await options.packs?.()) ?? [] };
+      // furniture packs: the ones the host has built in (importing others is a later step). A pack's module is told
+      // to the engine only where this host has its code, so the engine never asks for code that is not there
+      case "axonometra/packs/list": {
+        const packs = (await options.packs?.()) ?? [];
+        return { packs: await Promise.all(packs.map(async (p) => (p.module && !(await options.modules?.(p.id)) ? { ...p, module: undefined } : p))) };
+      }
+      // a built-in pack's module: its code is the host's own, so nothing is fetched from a shop and nothing waits
+      // for an approval
+      case "axonometra/modules/code": {
+        const id = String(msg.pack_id);
+        const pack = ((await options.packs?.()) ?? []).find((p) => p.id === id);
+        const code = pack?.module ? await options.modules?.(id) : null;
+        if (!pack?.module || !code) throw { code: "not_found", message: "Module not found" };
+        return { code, release: pack.release ?? 1, api: pack.module.api };
+      }
       // the upstream author's shop is not connected (upstream.ts); the engine reads this as "no key"
       case "axonometra/license/get":
         return { instance: "", active: false, key_hint: null, licensee: null, checked_at: null, error: null, shop_url: "", packs: [] };

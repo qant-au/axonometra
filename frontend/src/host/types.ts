@@ -53,6 +53,12 @@ export interface HostOptions {
   signals?: SignalSource;
   /** The furniture packs this host has built in, such as the marine library (marine.ts). Absent: the built-in furniture only. */
   packs?: () => FurniturePack[] | Promise<FurniturePack[]>;
+  /**
+   * The code of a built-in pack's module (the engine's modules.ts), by the pack's id: one JavaScript module that
+   * imports nothing, such as the marine library's MARINE_MODULE. The engine loads and runs it as the page's own
+   * code. Absent, or null for a pack: that pack is handed to the engine as plain furniture.
+   */
+  modules?: (packId: string) => string | null | Promise<string | null>;
   /** BCP 47 language: English and German are built in, 16 more load from lang/ when chosen; others fall back to English. Default: the browser's. */
   language?: string;
   /** Whether the viewer may open the editor. Default true. */

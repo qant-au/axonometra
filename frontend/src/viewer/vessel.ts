@@ -25,6 +25,10 @@ export class VesselLayer {
   readonly group = new Group();
   /** A vessel plan's view may turn under her, to see what is fixed to her hull; a building's stays above its ground (controls.ts). */
   maxPhi: number | undefined;
+  /** Whether the plan shown is drawn in a vessel. */
+  get shown(): boolean {
+    return this.maxPhi !== undefined;
+  }
   private key = "";
   private states: Record<string, HassEntity> = {};
   private fills: { fill: LiveFill; glass: Mesh; inside: Mesh; share: number | null | undefined }[] = [];

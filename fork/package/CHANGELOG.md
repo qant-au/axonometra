@@ -90,6 +90,21 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
   each item with the tank, engine or battery it would read, and the items her data has nothing for. "Link
   Her Data" writes the links as one change. A link already made is kept. `proposeLinks(building, states)`
   in the vessel bundle gives the same proposal.
+- The marine library has a module, `MARINE_MODULE` in `@axonometra/editor/marine`, which shows her readings
+  in 3D. A host hands its code over in the new `modules` option (`(packId) => string | null`, or async); a
+  host that passes the library without it has the library as before. A card stands over each linked item:
+  a tank's level with its volume and capacity; an engine's or a generator's state, revolutions and gear,
+  then its coolant temperature, oil pressure, load and fuel rate; a battery's state of charge, voltage and
+  current, and whether it charges. A reading in an alarm zone of her data is in that zone's colour, one
+  that is lost says "No data", and one her data does not have is not on the card. An engine or a generator
+  that runs has a band of light round it. The standalone page hands the module over.
+- Her Signal K notifications that stand are banners over the 3D view, the most severe first: red for an
+  alarm or an emergency, amber for a warning or an alert. One on a path of a linked item's thing is on that
+  item's card as well. A notification that is cleared is gone from both.
+- `vesselSignals`: a signal's attributes gain `signalk_of`, what her data calls the thing it is a reading of,
+  and her notifications that stand are one signal, `sensor.sk_notifications` (`NOTIFICATIONS_ID`), with the
+  list in its attributes.
+- From under a vessel's hull the cards over her items are not shown, where they would show their backs.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

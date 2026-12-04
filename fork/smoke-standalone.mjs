@@ -507,6 +507,35 @@ try {
     if (!(await becomes("unavailable"))) failures.push(`a reading the server timed out is still told as ${JSON.stringify(await read())}`);
     else if (JSON.stringify(await read()) !== '["unavailable","25","off"]') failures.push(`after the changes her signals read ${JSON.stringify(await read())}`);
     await tankIs(["sensor.sk_tanks_fuel_0_current_level", null, false, false, 0.6], "with its reading lost");
+
+    // her readings over her items (frontend/src/host/marine-module.ts): the library's module, which the host hands the
+    // engine as code, puts a card over each linked item; a notification that stands is a banner, red for an alarm and
+    // amber for a warning, and the hint on the card of the item it concerns. Cleared, it is gone from both.
+    const seen = () =>
+      page.evaluate(() => {
+        const root = window.axonometra.element.shadowRoot.querySelector("axonometra-view3d").shadowRoot;
+        const text = (n) => n?.textContent.trim().replace(/\s+/g, " ") ?? "";
+        return {
+          cards: [...root.querySelectorAll(".fp3d-holo-mod")].filter((c) => c.offsetParent !== null).map((c) => [c.getAttribute("aria-label"), ...[".fp3d-holo-live", ".fp3d-holo-mod-main b", ".fp3d-holo-hint"].map((q) => text(c.querySelector(q)))].join(" | ")).sort(),
+          banners: [...root.querySelectorAll(".fp3d-alert")].map((b) => `${b.className.replace("fp3d-alert ", "")}: ${text(b)} ${getComputedStyle(b).borderLeftColor}`),
+        };
+      });
+    const sees = async (want, when) => {
+      const wanted = JSON.stringify(want);
+      for (let i = 0; i < 40 && JSON.stringify(await seen()) !== wanted; i++) await new Promise((ok) => setTimeout(ok, 200));
+      const got = JSON.stringify(await seen());
+      if (got !== wanted) failures.push(`${when}, the 3D view shows ${got}`);
+    };
+    await sees({ cards: ["propulsion.port | Stopped |  | ", "tanks.fuel.0 |  | No data | "], banners: [] }, "with her engine stopped and her fuel level lost");
+    const note = (state, message) => ({ state, method: ["visual"], message });
+    stream.send(delta(12, { "propulsion.port.state": "started", "propulsion.port.revolutions": 20, "tanks.fuel.0.currentLevel": 0.55, "notifications.propulsion.port.coolantTemperature": note("alarm", "Port engine coolant temperature high"), "notifications.tanks.fuel.0.currentLevel": note("warn", "Fuel low") }));
+    await sees(
+      { cards: ["propulsion.port | Running | 1,200 rpm | Port engine coolant temperature high", "tanks.fuel.0 |  | 55 % | Fuel low"], banners: ["fp3d-alert-sk_alarm: Port engine coolant temperature high rgb(255, 59, 79)", "fp3d-alert-alarm_pending: Fuel low rgb(255, 181, 71)"] },
+      "with an alarm on her engine and a warning on her tank",
+    );
+    await page.screenshot({ path: join(shots, "standalone-smoke-marine-readings.png") });
+    stream.send(delta(15, { "notifications.propulsion.port.coolantTemperature": note("normal", "Port engine coolant temperature high"), "notifications.tanks.fuel.0.currentLevel": note("normal", "Fuel low") }));
+    await sees({ cards: ["propulsion.port | Running | 1,200 rpm | ", "tanks.fuel.0 |  | 55 % | "], banners: [] }, "with both notifications cleared");
   } finally {
     stream.close();
   }
@@ -519,4 +548,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, and fills a linked tank in 3D to its level (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, links her data to her items in the editor, fills a linked tank in 3D to its level, and shows her readings and her notifications over her items (${shots}/standalone-smoke*.png)`);

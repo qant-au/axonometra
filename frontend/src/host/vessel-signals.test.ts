@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { examplePlan } from "../plans/examples.ts";
 import { exportFile, parseExport } from "../transfer.ts";
 import { vesselStore, type SignalKDelta } from "../vessel/state.ts";
-import { runningId, signalId, vesselSignals } from "./vessel-signals.ts";
+import { NOTIFICATIONS_ID, runningId, signalId, vesselSignals } from "./vessel-signals.ts";
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const values = (rows: Record<string, unknown>, timestamp?: string): SignalKDelta => ({ updates: [{ timestamp, values: Object.entries(rows).map(([path, value]) => ({ path, value })) }] });
@@ -105,7 +105,7 @@ test("a tank's level where her data has none: its volume over its capacity, unde
   const source = vesselSignals(store);
   const level = source.states()["sensor.sk_tanks_fuel_port_current_level"];
   assert.equal(level.state, "50");
-  assert.deepEqual(level.attributes, { friendly_name: "Port fuel level", signalk_path: "tanks.fuel.port.currentLevel", signalk_value: 0.5, unit_of_measurement: "%", signalk_units: "ratio", signalk_derived: "currentVolume / capacity" });
+  assert.deepEqual(level.attributes, { friendly_name: "Port fuel level", signalk_path: "tanks.fuel.port.currentLevel", signalk_value: 0.5, unit_of_measurement: "%", signalk_units: "ratio", signalk_derived: "currentVolume / capacity", signalk_of: "Port fuel" });
   assert.ok(!("sensor.sk_tanks_fuel_stbd_current_level" in source.states()), "no capacity: no level");
   assert.equal(source.states()["sensor.sk_tanks_fresh_water_0_current_level"].state, "100", "never more than full");
 
@@ -175,4 +175,54 @@ test("changes are gathered, and a reading sent again unchanged tells nobody and 
   await wait(30);
   assert.equal(told, 2, "no longer listening");
   assert.equal(source.states()["sensor.sk_tanks_fuel_port_current_level"].state, "0.4", "the states are still current (and with no units in her data, the number as it came)");
+});
+
+test("a signal says what her data calls the thing it is a reading of: the nearest name above its path", () => {
+  const store = vesselStore();
+  store.apply(meta({ "propulsion.port": { displayName: "Port engine" }, "electrical.batteries.house": { displayName: "House bank" }, "electrical.batteries.house.capacity.stateOfCharge": { displayName: "House bank state of charge" } }));
+  store.apply(values({ "propulsion.port.fuel.rate": 1e-6, "propulsion.port.state": "started", "electrical.batteries.house.capacity.stateOfCharge": 0.8, "propulsion.starboard.revolutions": 20, "navigation.attitude": { roll: 0.1 } }));
+  const s = vesselSignals(store).states();
+  assert.equal(s["sensor.sk_propulsion_port_fuel_rate"].attributes.signalk_of, "Port engine");
+  assert.equal(s[runningId("propulsion.port")].attributes.signalk_of, "Port engine");
+  // a path's own name is its signal's; what it is a reading of is named above it
+  assert.deepEqual([s["sensor.sk_electrical_batteries_house_capacity_state_of_charge"].attributes.friendly_name, s["sensor.sk_electrical_batteries_house_capacity_state_of_charge"].attributes.signalk_of], ["House bank state of charge", "House bank"]);
+  for (const id of ["sensor.sk_propulsion_starboard_revolutions", runningId("propulsion.starboard"), "sensor.sk_navigation_attitude_roll"]) assert.ok(!("signalk_of" in s[id].attributes), id);
+});
+
+test("her notifications that stand are one signal with a fixed name, the most severe first", () => {
+  const store = vesselStore();
+  const source = vesselSignals(store);
+  store.apply(values({ "tanks.fuel.0.currentLevel": 0.5 }));
+  assert.ok(!(NOTIFICATIONS_ID in source.states()), "none raised yet: no list");
+  store.apply(
+    values({
+      "notifications.propulsion.port.alternatorVoltage": { state: "warn", method: ["visual"], message: "Port engine alternator not charging" },
+      "notifications.propulsion.port.coolantTemperature": { state: "alarm", method: ["visual", "sound"], message: "Port engine coolant temperature high" },
+      "notifications.mob.1f2e": { state: "emergency", method: ["visual", "sound"], message: "Person overboard" },
+      "notifications.server.newVersion": { state: "normal", method: [], message: "A new version of the server is available" },
+      "notifications.navigation.anchor": { state: "nominal", method: [] },
+      "notifications.environment.depth.belowTransducer": { state: "alert", method: ["visual"] },
+      "notifications.odd": "not a notification",
+    }),
+  );
+  const list = source.states()[NOTIFICATIONS_ID];
+  assert.equal(list.state, "4");
+  assert.equal(list.attributes.signalk_path, "notifications");
+  assert.deepEqual(list.attributes.signalk_notifications, [
+    { path: "mob.1f2e", state: "emergency", message: "Person overboard", entity: "sensor.sk_notifications_mob_1f2e_state" },
+    { path: "propulsion.port.coolantTemperature", state: "alarm", message: "Port engine coolant temperature high", entity: "sensor.sk_notifications_propulsion_port_coolant_temperature_state" },
+    { path: "propulsion.port.alternatorVoltage", state: "warn", message: "Port engine alternator not charging", entity: "sensor.sk_notifications_propulsion_port_alternator_voltage_state" },
+    { path: "environment.depth.belowTransducer", state: "alert", message: "", entity: "sensor.sk_notifications_environment_depth_below_transducer_state" },
+  ]);
+  // each names the signal of its own state
+  for (const n of list.attributes.signalk_notifications as { entity: string; state: string }[]) assert.equal(source.states()[n.entity].state, n.state);
+  // one that is cleared stays in her data as "normal", and stands no longer; a reading that changes leaves the list as it was
+  store.apply(values({ "notifications.propulsion.port.coolantTemperature": { state: "normal", method: [], message: "Port engine coolant temperature high" } }));
+  assert.equal(source.states()[NOTIFICATIONS_ID].state, "3");
+  const before = source.states()[NOTIFICATIONS_ID];
+  store.apply(values({ "tanks.fuel.0.currentLevel": 0.4 }));
+  assert.equal(source.states()[NOTIFICATIONS_ID], before, "the same signal: nobody is told");
+  // with the connection down every reading is lost, and nothing is known to stand
+  store.stale();
+  assert.deepEqual([source.states()[NOTIFICATIONS_ID].state, source.states()[NOTIFICATIONS_ID].attributes.signalk_notifications], ["0", []]);
 });

@@ -169,11 +169,17 @@ await mountAxonometra(target, { store, signals: vesselSignals(boat) });
 | `navigation.attitude`, an object | One for each plain part: `sensor.sk_navigation_attitude_roll` |
 | A tank with a volume and a capacity and no level | Its level under the name above, worked out from the two |
 | `propulsion.port.state`, or its `revolutions` where there is no state | `binary_sensor.sk_propulsion_port_running`, which is `runningId("propulsion.port")`: `on`, `off`, or `problem` for Signal K's "unusable" |
+| Her notifications that stand | `sensor.sk_notifications`, which is `NOTIFICATIONS_ID`: how many there are, with the list in its `signalk_notifications` attribute |
 
 A number's state is in the SI units Signal K sends, except a ratio, which is a percentage. A signal's
-attributes carry `signalk_path`, `signalk_value` (the SI reading), `signalk_units` and `signalk_zone` (the
-alarm state of the zone it is in). Changes are gathered and told at most four times a second, and a reading
-sent again unchanged tells nobody.
+attributes carry `signalk_path`, `signalk_value` (the SI reading), `signalk_units`, `signalk_zone` (the
+alarm state of the zone it is in) and `signalk_of`, the display name of the nearest path above it that has
+one: "Port engine" for `propulsion.port.oilPressure` where her data names `propulsion.port`. Changes are
+gathered and told at most four times a second, and a reading sent again unchanged tells nobody.
+
+A notification stands while its state is above `normal` and it is not lost. Each one in the list is a
+`StandingNotification`: its `path` under `notifications.`, its `state`, its `message` and `entity`, the
+signal of its own state. The most severe comes first.
 
 A reading that is lost has the state `unavailable` and no value: one the server has timed out, every reading
 while the connection is down, and one older than the `timeout` its metadata gives. That age is measured
@@ -245,6 +251,49 @@ generator no group of its own, so the match is the planner's reading of their ke
 
 A link already made is kept, and its item's other slots take the same thing's readings. An item her data
 has nothing for is listed as such and left alone.
+
+### Her Readings In 3D
+
+The library has a module, which puts her readings over her items in the 3D view. A module is code the
+engine loads from its host, so the host hands it over in `modules`:
+
+```js
+import { mountAxonometra, signalK, vesselSignals } from "@axonometra/editor";
+import { MARINE_LIBRARY, MARINE_MODULE } from "@axonometra/editor/marine";
+
+await mountAxonometra(target, {
+  store,
+  signals: vesselSignals(signalK({ url: "http://localhost:3000" })),
+  packs: () => [MARINE_LIBRARY],
+  modules: (pack) => (pack === MARINE_LIBRARY.id ? MARINE_MODULE : null),
+});
+```
+
+`modules` is asked for a pack's code by the pack's id, and may be async. A pack whose code the host does
+not have is passed on as a plain furniture pack, so the library works without its module.
+
+A card stands over each item that is linked:
+
+| Item | On its card |
+|---|---|
+| Tank | Its level, with its volume and its capacity |
+| Inboard, outboard, generator | Running, stopped or fault; its revolutions and gear; coolant temperature, oil pressure, load and fuel rate |
+| Battery, battery bank | Its state of charge; voltage and current; charging or discharging, by the sign of its current |
+
+A card has the readings her data has and no others. One that is lost says "No data", and one in an alarm
+zone of her data is in that zone's colour: red for an alarm or an emergency, amber for a warning or an
+alert. Signal K sends SI units; a card shows revolutions a minute, degrees Celsius, kilopascals, litres,
+litres an hour, volts and amperes. Its title is the item's own name, else what her data calls the thing
+(`signalk_of`), else the thing's path. An engine or a generator that runs has a band of light round it.
+
+A card's other readings are found beside the linked one by name, so they need the names `signalId` gives:
+an engine linked to `binary_sensor.sk_propulsion_port_running` shows `sensor.sk_propulsion_port_revolutions`.
+A link to a signal of any other name shows that signal as it says itself, and nothing beside it.
+
+Her notifications that stand are banners over the view, the most severe first, in the same red and amber.
+One on a path of a linked item's thing (`notifications.propulsion.port.coolantTemperature` for the engine
+linked to `propulsion.port`) is on that item's card as well. Once its state is back to `normal` it is
+gone from both. From under her hull the cards are not shown.
 
 A new boat's engines are items of this library: the first-run wizard hangs her outboards on her transom's mounts
 and beds her inboards on her bottom. The example vessel carries its items too. A host that does not pass the
