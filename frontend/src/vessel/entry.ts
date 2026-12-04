@@ -1,5 +1,6 @@
 // Axonometra: the vessel bundle (axonometra-vessel.js), loaded by the 3D view only for a plan drawn in a vessel.
 export { vesselMeshes, vesselScene, type VesselMesh, type VesselScene } from "./meshes.ts";
+export { shareOf, type LiveFill, type VesselLive } from "./live.ts";
 export { skinLines } from "./lines.ts";
 export { vesselCheck } from "./check.ts";
 export { vesselDraft, type Draft } from "./draft.ts";

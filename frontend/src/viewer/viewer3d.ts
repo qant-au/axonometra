@@ -5712,6 +5712,7 @@ export class FloorplanViewer {
 
   /** The live parts' values from Home Assistant: each group with its slot's entity (or the item's own with one slot). */
   setLiveStates(states: Record<string, HassEntity>, own: (furnitureId: string) => string | null): void {
+    this.vessel.live(states);
     const values = new Map<string, number>();
     for (const fv of this.floors) {
       for (const f of fv.floor.furniture) {
@@ -6156,6 +6157,7 @@ export class FloorplanViewer {
     const robotsMoving = this.stepRobots(now);
     const fansTurning = this.stepFans(now);
     const liveMoving = this.stepLive(now);
+    this.vessel.step(this.packLive, liveMoving, this.lowQuality);
     const weatherMoving = this.stepWeather(now);
     const moving = cameraMoving || floorsMoving || openingsMoving || flashing || roofMoving || morphMoving;
     const busy: string[] = [];

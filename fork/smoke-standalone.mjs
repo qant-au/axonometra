@@ -458,11 +458,32 @@ try {
     const becomes = (want) => page.waitForFunction((want) => window.axonometra?.element?.hass?.states["sensor.sk_tanks_fuel_0_current_level"]?.state === want, { timeout: 15000 }, want).then(() => true, () => false);
     if (!(await becomes("62"))) failures.push(`?signalk= gives the planner no fuel level: ${JSON.stringify(await read())}`);
     else if (JSON.stringify(await read()) !== '["62","25","on"]') failures.push(`her signals read ${JSON.stringify(await read())}`);
+    // her fuel tank's contents in the 3D view (frontend/src/viewer/vessel.ts): the signal it reads, the share it is
+    // filled to, and whether its glass and its contents are drawn. Nothing is drawn until its level is linked and read.
+    const tank = () =>
+      page.evaluate(() => {
+        const f = window.axonometra.element.shadowRoot.querySelector("axonometra-view3d")?.viewer?.vessel.fills.find((x) => x.fill.along === "h");
+        return JSON.stringify(f ? [f.fill.link, f.share, f.glass.visible, f.inside.visible, Math.round(f.inside.scale.y * 100) / 100] : null);
+      });
+    const tankIs = async (want, what) => {
+      for (let i = 0; i < 60 && (await tank()) !== JSON.stringify(want); i++) await new Promise((ok) => setTimeout(ok, 250));
+      if ((await tank()) !== JSON.stringify(want)) failures.push(`${what}: her fuel tank in 3D is ${await tank()}`);
+    };
+    await tankIs([null, null, false, false, 1], "before its level is linked");
+    await page.evaluate(async () => {
+      const { hass } = window.axonometra.element;
+      const { building } = await hass.callWS({ type: "axonometra/building/get" });
+      for (const f of building.floors) for (const i of f.furniture) if (i.type.endsWith(":fuel_tank_diesel")) i.binds = { level: "sensor.sk_tanks_fuel_0_current_level" };
+      await hass.callWS({ type: "axonometra/building/save", building });
+    });
+    await tankIs(["sensor.sk_tanks_fuel_0_current_level", 0.62, true, true, 0.62], "linked to a level of 62 %");
     stream.send(delta(5, { "tanks.fuel.0.currentLevel": 0.6, "propulsion.port.state": "stopped" }));
     if (!(await becomes("60"))) failures.push(`a new level does not reach the planner: ${JSON.stringify(await read())}`);
+    await tankIs(["sensor.sk_tanks_fuel_0_current_level", 0.6, true, true, 0.6], "at a new level of 60 %");
     stream.send({ context: "vessels.self", updates: [{ timestamp: at(9), values: [{ path: "tanks.fuel.0.currentLevel", value: null, state: { timedOut: true } }] }] });
     if (!(await becomes("unavailable"))) failures.push(`a reading the server timed out is still told as ${JSON.stringify(await read())}`);
     else if (JSON.stringify(await read()) !== '["unavailable","25","off"]') failures.push(`after the changes her signals read ${JSON.stringify(await read())}`);
+    await tankIs(["sensor.sk_tanks_fuel_0_current_level", null, false, false, 0.6], "with its reading lost");
   } finally {
     stream.close();
   }
@@ -475,4 +496,4 @@ if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join("\n"));
   process.exit(1);
 }
-console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, and reads her signals from a Signal K stream (${shots}/standalone-smoke*.png)`);
+console.log(`ok   standalone planner mounts, opens the editor, keeps a saved plan, hides Home Assistant's parts unless asked, opens an example plan and an example vessel, walks the first-run wizard for a boat on three of its seven hull types, a building and a caravan, opens a saved plan and a file from the start page, takes masses with the switch off and on, proposes a boat's gear from the house settings, lists the marine library and checks a tank's placement, reads her signals from a Signal K stream, and fills a linked tank in 3D to its level (${shots}/standalone-smoke*.png)`);

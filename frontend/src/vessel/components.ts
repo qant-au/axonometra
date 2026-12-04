@@ -56,6 +56,23 @@ export const DENSITY: Record<Fluid, number> = { diesel: 830.6, petrol: 746.3, fr
 export const FUEL_TANK_WALL = 0.002;
 
 /**
+ * The slots of a marine item that a reading is linked to. The library gives each item its own (host/marine.ts), and a
+ * placed item's `binds` names the signal for each: a tank's level, whether an engine or a generator runs, how far an
+ * outboard is tilted, a battery's state of charge and whether it is charging.
+ */
+export const SLOT = { level: "level", running: "running", tilt: "tilt", charge: "charge", charging: "charging" } as const;
+
+/**
+ * How far an outboard tilts, from upright to fully up (degrees). Suzuki, whose outboards the library draws, publishes
+ * no angle. Yamaha's specifications for its in-line four outboards give "Degree of Tilt 70°"
+ * (yamahaoutboards.com/outboards/350-150-hp/in-line-4, read in December 2026).
+ */
+export const OUTBOARD_TILT = 70;
+
+/** What a tank's contents are drawn in (sRGB): the colour its frame has in the library. */
+export const FLUID_COLOR: Record<Fluid, number> = { diesel: 0xb03a2e, petrol: 0xd98a1f, freshWater: 0x2f7fc1, greyWater: 0x8a949e, blackWater: 0x3a3f45 };
+
+/**
  * The records, by the item's id in the pack. An item's size is in the pack, from the same source as its mass here; an
  * engine's is here. Made in one call marked as free of side effects, so a bundle that asks for none of it carries none
  * of it.

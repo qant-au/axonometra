@@ -21,6 +21,14 @@ test("a vessel plan's 3D view may turn under her hull", () => {
   assert.ok(controls.includes("(lean < 0 ? Math.min(-0.35, lean) : Math.max(0.35, lean))"), "controls.ts: a pan from under the horizon follows the pointer");
 });
 
+test("the 3D view hands a vessel plan's layer the live states, and steps it after its own live parts", () => {
+  const viewer = read("../viewer/viewer3d.ts");
+  const states = "  setLiveStates(states: Record<string, HassEntity>, own: (furnitureId: string) => string | null): void {\n    this.vessel.live(states);\n";
+  assert.ok(viewer.includes(states), "viewer3d.ts: the states reach the layer first, whatever the plan's own live parts are");
+  const step = "    const liveMoving = this.stepLive(now);\n    this.vessel.step(this.packLive, liveMoving, this.lowQuality);\n";
+  assert.ok(viewer.includes(step), "viewer3d.ts: the layer poses what is its own after the engine has posed its parts, in the same frame");
+});
+
 test("an empty planner opens the first-run wizard, and the build makes its bundle", () => {
   const panel = read("../panel.ts");
   for (const hook of ['import { firstRunLabel, loadWizard, savedPlans } from "./load-wizard.ts";', "if (b && !b.floors.length && this.isAdmin && !this.firstRunShown) {", "m.openFirstRun(", "this.renderRoot,", "this.hass ? savedPlans(this.hass) : null,","data-first-run @click=${() => this.openFirstRun()}"]) assert.ok(panel.includes(hook), `panel.ts: ${hook}`);

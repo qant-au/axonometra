@@ -217,6 +217,20 @@ await mountAxonometra(target, { store, packs: () => [MARINE_LIBRARY] });
 `packs` may return any packs in the pack format, and may be async, so a page can fetch them when the planner
 first asks. A tank's capacity is the volume of its box, so resizing the tank changes it.
 
+Its items take readings. Each has slots, linked to a signal in the editor under the item's live parts:
+
+| Item | Slot | In 3D |
+|---|---|---|
+| Tank | Level | Glazed and filled to its level, in the colour of what it holds |
+| Inboard, generator | Running | A status light |
+| Outboard | Running, Tilt | A status light; it tilts about its bracket's seat, 70° at full |
+| Battery, battery bank | State of charge, Current | A bar over it; a light that is green while it charges |
+
+A status light is green while its reading is on or above nothing, dark while it is off or nothing, and red
+while the reading is lost. Nothing is drawn at a value it does not have: a tank with no reading is its bare
+frame, a battery with none has no bar, and an outboard with none stays down. The contents, the bar and the
+tilt are drawn on a vessel plan.
+
 A new boat's engines are items of this library: the first-run wizard hangs her outboards on her transom's mounts
 and beds her inboards on her bottom. The example vessel carries its items too. A host that does not pass the
 library still opens such a plan, with each item drawn as a plain box of its size.

@@ -76,6 +76,16 @@ CHANGELOG.md. Pre-1.0, releases step the patch number: 0.8.1, 0.8.2 and so on.
 - A reading is stale once it is older than the `timeout` its Signal K metadata gives, measured against the
   newest timestamp in the stream and not against the browser's clock.
 - The standalone page takes `?signalk=<server>` and follows that server's stream.
+- The marine library's items take readings, each linked in the editor under the item's live parts: a tank
+  its level, an engine or a generator whether it runs, an outboard its tilt as well, a battery its state of
+  charge and its current. Each has a status light in 3D: green while its reading is on or above nothing,
+  dark while it is off or nothing, red while the reading is lost.
+- A tank in the library is an open frame in the colour of what it holds. On a vessel plan the 3D view
+  glazes it and fills it to its level while that is read. With no reading the frame stays bare, which is
+  not the same as empty: an empty tank that is read is glazed.
+- On a vessel plan a battery's state of charge is a bar over it in 3D, drawn only while it is read, and an
+  outboard tilts about its bracket's seat with its reading, 70° at full. The 3D view draws its own frames
+  while such a part moves.
 - `browserPlans` tells `onCurrent` a new plan's name once the plan is kept under it. It told it before,
   so a page that left in that moment had an address naming a plan that was not there.
 - The start page offers "New" or "Open Existing". "Open Existing" takes a plan file from disk, and lists

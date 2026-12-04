@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KINDS } from "../library-index.ts";
 import { isPackHeater, isPackSensor, isRobotVacuum, packMotion, packType } from "../packs.ts";
-import { MARINE_PACK, RECORDS } from "../vessel/components.ts";
+import { MARINE_PACK, RECORDS, SLOT } from "../vessel/components.ts";
 import { MARINE_LIBRARY } from "./marine.ts";
 
 const { items } = MARINE_LIBRARY;
@@ -35,7 +35,16 @@ test("marine: every item is within what the pack format takes, so the pack stays
     assert.deepEqual(it.room, [], `${it.id} is offered everywhere`);
     assert.ok((it.tags ?? []).length <= 12 && (it.tags ?? []).every((t) => t.length >= 1 && t.length <= 30));
     // it stands on its level at its own height: nothing of upstream's mounting, lamps, surfaces or stairs
-    for (const key of ["mount", "wall_y", "surface", "vehicle", "hole", "light", "electric", "slots"] as const) assert.equal(it[key], undefined, `${it.id} sets no ${key}`);
+    for (const key of ["mount", "wall_y", "surface", "vehicle", "hole", "light", "electric"] as const) assert.equal(it[key], undefined, `${it.id} sets no ${key}`);
+    // what a reading is linked to: at most eight slots, each named in both languages
+    const slots = it.slots ?? [];
+    assert.ok(slots.length <= 8 && new Set(slots.map((s) => s.id)).size === slots.length, `${it.id} slots`);
+    for (const s of slots) {
+      assert.match(s.id, /^[a-z0-9_]{1,24}$/);
+      assert.deepEqual(Object.keys(s.name).sort(), ["de", "en"], `${it.id} slot ${s.id} is named in English and German`);
+      assert.ok(Object.values(s.name).every((text) => text.length >= 1 && text.length <= 80));
+      assert.ok((s.domains ?? []).length >= 1 && (s.domains ?? []).length <= 8 && (s.domains ?? []).every((d) => /^[a-z_]{2,30}$/.test(d)), `${it.id} slot ${s.id} domains`);
+    }
     for (const [i, p] of it.parts.entries()) {
       const at = `${it.id} part ${i}`;
       assert.ok(within(p.x, -0.5, 0.5) && within(p.z, -0.5, 0.5) && within(p.tx, -0.5, 0.5) && within(p.tz, -0.5, 0.5), `${at} centre`);
@@ -44,8 +53,35 @@ test("marine: every item is within what the pack format takes, so the pack stays
       assert.ok(p.color.match(/^#[0-9a-f]{6}$/i) || ROLES.includes(p.color), `${at} colour ${p.color}`);
       assert.ok(p.top === undefined || p.top.match(/^#[0-9a-f]{6}$/i) || ROLES.includes(p.top), `${at} top colour`);
       assert.ok(p.fix === undefined || /^[wdh]{1,3}$/.test(p.fix), `${at} fix`);
-      assert.equal(p.bind, undefined, `${at} is still`);
+      if (p.bind) {
+        assert.ok(slots.some((s) => s.id === p.bind!.slot), `${at} moves with a slot of its item (${p.bind.slot})`);
+        assert.ok(["open", "slide", "spin", "level", "blink", "glow"].includes(p.bind.kind), `${at} kind`);
+        assert.ok(p.bind.hinge === undefined || ["left", "right", "top", "bottom"].includes(p.bind.hinge), `${at} hinge`);
+        assert.ok(within(p.bind.amount, 0, 180), `${at} amount`);
+      }
     }
+  }
+});
+
+test("marine: every tank, engine, generator and battery takes its readings, and nothing else does", () => {
+  const want: Record<string, string[]> = { tank: [SLOT.level], generator: [SLOT.running], battery: [SLOT.charge, SLOT.charging] };
+  for (const it of items) {
+    const r = RECORDS[it.id];
+    const slots = (it.slots ?? []).map((s) => s.id);
+    assert.deepEqual(slots, r.kind === "engine" ? (r.mount === "transom" ? [SLOT.running, SLOT.tilt] : [SLOT.running]) : (want[r.kind] ?? []), `${it.id} slots`);
+    // every slot but a battery's state of charge moves a part of the pack's own; that one is the 3D view's to draw
+    const moved = new Set(it.parts.flatMap((p) => (p.bind ? [p.bind.slot] : [])));
+    assert.deepEqual([...moved].sort(), slots.filter((id) => id !== SLOT.charge).sort(), `${it.id} parts`);
+    // a status light is one small part, and a lost reading turns it red: nothing of an item empties or closes for it
+    for (const p of it.parts) if (p.bind && p.bind.slot !== SLOT.tilt) assert.equal(p.bind.kind, "blink", `${it.id} ${p.bind.slot}`);
+  }
+  // an outboard tilts, everything but its bracket and its light, and the engine's own pose of those parts moves nothing
+  for (const it of items.filter((i) => RECORDS[i.id].mount === "transom")) {
+    const tilting = it.parts.filter((p) => p.bind?.slot === SLOT.tilt);
+    assert.equal(tilting.length, it.parts.length - 2, `${it.id} tilting parts`);
+    for (const p of tilting) assert.deepEqual(p.bind, { slot: SLOT.tilt, kind: "slide", amount: 0 });
+    // together they reach all of its length and its height: the 3D view turns them about the seat from the middle of its box
+    assert.deepEqual([Math.min(...tilting.map((p) => p.x - p.w / 2)), Math.max(...tilting.map((p) => p.x + p.w / 2)), Math.min(...tilting.map((p) => p.y)), Math.max(...tilting.map((p) => p.y + p.h))], [-0.5, 0.5, 0, 1], `${it.id} reach`);
   }
 });
 

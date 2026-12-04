@@ -7,6 +7,7 @@ import { axes, hullMiddle } from "../hull/stability.ts";
 import { bulbGeometry, foilGeometry, type Vec3 } from "../hull/parts.ts";
 import { ribTube } from "../hull/tube.ts";
 import { bearerMeshes } from "./bearers.ts";
+import { vesselLive, type VesselLive } from "./live.ts";
 import { vesselFloat } from "./load.ts";
 import { across, vesselShells } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
@@ -63,11 +64,13 @@ export interface VesselScene {
   meshes: VesselMesh[];
   /** The water as the boat floats with her load: a point on it and its up direction, in the hull's frame. */
   water: { point: Vec3; up: Vec3 } | null;
+  /** What is drawn from her items' readings (live.ts). */
+  live: VesselLive;
 }
 
 /**
  * A vessel plan in 3D: the hull's plates, what the items under her sole stand on, the recipe's components as boxes,
- * and the water where her load puts it.
+ * the water where her load puts it, and what of her items is drawn from a reading.
  */
 export function vesselScene(building: unknown, spec: VesselSpec): VesselScene {
   const meshes = vesselMeshes(spec);
@@ -75,5 +78,5 @@ export function vesselScene(building: unknown, spec: VesselSpec): VesselScene {
   const f = vesselFloat(building, spec);
   for (const p of f.placed) meshes.push({ name: p.name, ...box(p.at, p.size), color: COMPONENT });
   const { up } = axes(f.attitude.heel, f.attitude.trim);
-  return { meshes, water: { point: [hullMiddle(f.hull), f.attitude.level, 0], up } };
+  return { meshes, water: { point: [hullMiddle(f.hull), f.attitude.level, 0], up }, live: vesselLive(building) };
 }
