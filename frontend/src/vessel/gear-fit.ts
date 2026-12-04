@@ -435,6 +435,19 @@ function fitTunnel(body: HullBody, bore: number, from: number, to: number): Thru
 }
 
 /**
+ * Her gear proposed again from her hull, these inboards, what her gear says was asked and what is asked now. A sonar
+ * that is lowered stays so: where it is, is her plan's to say and no part of what is proposed.
+ */
+export function proposeAgain(spec: VesselSpec, engines: EngineAt[], change: GearWants = {}): GearSpec {
+  const next = proposeGear({ ...spec, gear: undefined }, engines, { ...gearWants(spec.gear), ...change });
+  next.sonars?.forEach((s, i) => {
+    const down = spec.gear?.sonars?.[i]?.deployed;
+    if (down) s.deployed = down;
+  });
+  return next;
+}
+
+/**
  * The gear for a boat on this hull with these inboards. What is not asked for is what she would carry anyway; a part
  * of the kinds the gear check may leave off (fittings, sea chests, windows, thrusters, fins, sonars) is in the result
  * only where the check has nothing to say of it. Each inboard has a drive of its own, but one standing ahead of

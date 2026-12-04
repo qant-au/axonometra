@@ -10,7 +10,7 @@ import type { FittingSpec, GearSpec } from "../hull/gear.ts";
 import type { ModuleField } from "../modules.ts";
 import { vesselDraft, vesselLowered, type Draft } from "./draft.ts";
 import { gearCheck, rudderShares, RULES, type GearFinding, type GearRef } from "./gear-check.ts";
-import { driveKinds, driving, enginesOf, gearWants, propellerReport, proposeGear, type Drive, type EngineAt, type GearWants } from "./gear-fit.ts";
+import { driveKinds, driving, enginesOf, gearWants, propellerReport, proposeAgain, type Drive, type EngineAt, type GearWants } from "./gear-fit.ts";
 import { vesselFloat, vesselLie, type VesselFloat } from "./load.ts";
 import { herData } from "./pose.ts";
 import { vesselShells } from "./shell.ts";
@@ -243,14 +243,7 @@ export function gearFields(building: unknown, spec: VesselSpec, language: string
   const gear = spec.gear ?? {};
   const engines = enginesOf(building);
   const wants = gearWants(spec.gear);
-  const propose = (change: GearWants = {}) => {
-    const next = proposeGear({ ...spec, gear: undefined }, engines, { ...wants, ...change });
-    next.sonars?.forEach((s, i) => {
-      const down = gear.sonars?.[i]?.deployed;
-      if (down) s.deployed = down;
-    });
-    set(next);
-  };
+  const propose = (change: GearWants = {}) => set(proposeAgain(spec, engines, change));
   const out: ModuleField[] = [{ kind: "heading", text: t.heading }];
 
   // a drive for each inboard that should have one, by the engine it names; one her hull has no place to drive from has none

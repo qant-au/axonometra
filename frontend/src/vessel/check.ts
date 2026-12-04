@@ -2,7 +2,7 @@
 // where the box is, at its own heights and whichever way it is turned; no box drawn round the hull stands in for her.
 // With it the height that beds a box on her bottom, and whether two boxes take some of the same space.
 
-import { hydrostatics } from "../hull/hydrostatics.ts";
+import { hydrostatics, type Hydrostatics } from "../hull/hydrostatics.ts";
 import { openBodies } from "../hull/open.ts";
 import { bottomPoint } from "../hull/parts.ts";
 import { bodyRange, halfAt, sheerAt } from "../hull/sections.ts";
@@ -139,14 +139,14 @@ const mm = (v: number) => Math.round(v * 1000) / 1000;
 /** How near its mount an outboard's bracket has to be to hang on it (m). */
 const ON_MOUNT = 0.005;
 
-let displacesFor = "";
-let displaces = 0;
+let floatsFor = "";
+let floats: Hydrostatics | null = null;
 
-/** What she displaces at her drawn waterline (t), measured once for as long as her hull stays as it is. */
-function displacementOf(spec: VesselSpec, shells: Shell[]): number {
+/** Her hull afloat at her drawn waterline: what she displaces and where, measured once for as long as her hull stays as it is. */
+export function designFloat(spec: VesselSpec, shells = vesselShells(spec)): Hydrostatics {
   const key = JSON.stringify([spec.hull, spec.open]);
-  if (key !== displacesFor) [displacesFor, displaces] = [key, hydrostatics({ bodies: shells.flatMap(({ open, center }) => openBodies(open).bodies.map((b) => ({ ...b, center: b.center + center }))) }).displacement];
-  return displaces;
+  if (key !== floatsFor || !floats) [floatsFor, floats] = [key, hydrostatics({ bodies: shells.flatMap(({ open, center }) => openBodies(open).bodies.map((b) => ({ ...b, center: b.center + center }))) })];
+  return floats;
 }
 
 /**
@@ -175,6 +175,9 @@ function throughSole(p: Placed, b: Box): boolean {
 function held(p: Placed, b: Box): boolean {
   return insideHull(p.shell, p.record.mount === "stem" ? { ...b, w: 0, d: 0 } : b);
 }
+
+/** Whether an item stands as its box is: inside her plating as it has to be, and not up through her sole. */
+const stands = (p: Placed, b: Box) => held(p, b) && !throughSole(p, b);
 
 /** A box with what it stands on: under the sole, the bearers from its base down to her bottom. */
 function withBearers(p: Placed): Box {
@@ -212,7 +215,6 @@ export function vesselCheck(building: unknown, spec: VesselSpec): Finding[] {
     if (off > ON_MOUNT || p.item.rotation % 360 !== 0) say(p, "mount", { fix });
   });
 
-  const stands = (p: Placed, b: Box) => held(p, b) && !throughSole(p, b);
   for (const p of placed) {
     if (hung.includes(p) || stands(p, p.box)) continue;
     // bedded on her bottom it may stand, as long as that leaves it on its own level
@@ -235,8 +237,46 @@ export function vesselCheck(building: unknown, spec: VesselSpec): Finding[] {
   const gyros = placed.filter((p) => p.record.boat !== undefined);
   if (gyros.length && !spec.gear?.fins?.length) {
     const tonnes = (kg: number) => Math.round(kg / 100) / 10;
-    const [rated, displaced] = [tonnes(gyros.reduce((sum, p) => sum + p.record.boat!, 0)), tonnes(displacementOf(spec, shells) * 1000)];
+    const [rated, displaced] = [tonnes(gyros.reduce((sum, p) => sum + p.record.boat!, 0)), tonnes(designFloat(spec, shells).displacement * 1000)];
     if (rated < displaced) say(gyros[0], "small", { rated, displaced });
   }
   return out;
+}
+
+/**
+ * Where one more item would stand in a vessel plan, by this check's own rules. `lift` is the height above its floor at
+ * which an item stands where it is put: inside her plating, on the right side of her sole and clear of everything on
+ * her plan with what each stands on; on its floor, else bedded on her bottom. Null where it does not stand so. An item
+ * that is given its place is `add`ed, and the next is held against it too. An outboard on a mount is not placed here.
+ */
+export function placer(building: unknown, spec: VesselSpec): { lift(floor: Floor, item: Furniture): number | null; add(floor: Floor, item: Furniture): void } {
+  const shells = vesselShells(spec);
+  const reach: Box[] = [];
+  const at = (floor: Floor, item: Furniture): Placed | null => {
+    const record = recordOf(item.type);
+    if (!record) return null;
+    const box = boxOf(floor, item);
+    return { floor, item, record, box, shell: shellOf(shells, box) };
+  };
+  const add = (floor: Floor, item: Furniture) => {
+    const p = at(floor, item);
+    if (p) reach.push(withBearers(p));
+  };
+  for (const floor of (building as { floors?: Floor[] } | null)?.floors ?? []) for (const item of floor.furniture) add(floor, item);
+  return {
+    lift(floor, item) {
+      const p = at(floor, item);
+      if (!p) return null;
+      let lift = item.mount_y ?? 0;
+      if (!stands(p, p.box)) {
+        const bed = bedHeight(p.shell, p.box);
+        if (bed === null) return null;
+        lift = Math.ceil((bed - floor.elevation) * 1000 - 1e-6) / 1000;
+        if (lift < 0 || !stands(p, { ...p.box, y: floor.elevation + lift })) return null;
+      }
+      const stood = withBearers({ ...p, box: { ...p.box, y: floor.elevation + lift } });
+      return reach.some((other) => clash(stood, other)) ? null : lift;
+    },
+    add,
+  };
 }

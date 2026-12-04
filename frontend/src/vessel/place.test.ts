@@ -4,10 +4,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MARINE_LIBRARY } from "../host/marine.ts";
 import { examplePlan } from "../plans/examples.ts";
-import { noDetails, type VesselDetails } from "../wizard/details.ts";
-import { RECORDS } from "./components.ts";
-import { chooseItems, tankVolume } from "./place.ts";
-import { vesselOf } from "./spec.ts";
+import type { Building } from "../model.ts";
+import { noDetails, type EngineDetails, type TankDetails, type TankFluid, type VesselDetails } from "../wizard/details.ts";
+import { vesselDefaults, vesselPlan, type VesselBasics } from "../wizard/flow.ts";
+import { designFloat, vesselCheck } from "./check.ts";
+import { MARINE, RECORDS, componentMass } from "./components.ts";
+import { chooseItems, itemFor, placeItems, tankShapes, tankVolume, type Placing } from "./place.ts";
+import { outboardRoom } from "./shell.ts";
+import { vesselOf, type VesselSpec } from "./spec.ts";
 
 /** The example cruiser's hull, for the choices that look at her transom. */
 const CRUISER = vesselOf(examplePlan("planing-cruiser-12m").building)!;
@@ -154,4 +158,180 @@ test("the library's generators and batteries have their makers' boxes in their r
   assert.equal(RECORDS.battery_lfp_100ah.energy, 100 * 12.8 * 3600);
   assert.equal(RECORDS.battery_bank_4.energy, 4 * RECORDS.battery_agm_105ah.energy!);
   assert.equal(RECORDS.battery_bank_2.energy, RECORDS.battery_agm_210ah.energy);
+});
+
+// ——— a place for each ———
+
+const tank = (fluid: TankFluid, key: string, capacity?: number): TankDetails => ({ id: `${fluid}.${key}`, fluid, path: `tanks.${fluid}.${key}`, capacity });
+const engine = (id: string, more: Partial<EngineDetails> = {}): EngineDetails => ({ id, path: `propulsion.${id}`, ...more });
+const bank = (id: string) => ({ id, path: `electrical.batteries.${id}` });
+
+/** Five made-up boats: the hull type each is drawn on, her size where it is not the type's own, and what her data has. */
+const BOATS: Record<string, { hull: string; measures?: Partial<VesselBasics>; data: Partial<VesselDetails> }> = {
+  open: { hull: "fishing-boat-6.5m", data: { engines: [engine("main", { kind: "outboard" })], tanks: [tank("fuel", "main", 0.12)], batteries: [bank("start")] } },
+  sloop: {
+    hull: "fin-keel-sloop",
+    data: { engines: [engine("main", { kind: "inboard", drive: "saildrive", fuel: "diesel" })], tanks: [tank("fuel", "main", 0.1), tank("freshWater", "bow", 0.2), tank("blackWater", "holding", 0.06)], batteries: [bank("house"), bank("start")] },
+  },
+  cruiser: {
+    hull: "planing-cruiser",
+    data: { engines: [engine("port"), engine("starboard")], tanks: [tank("fuel", "port", 0.4), tank("fuel", "starboard", 0.4), tank("freshWater", "main", 0.3), tank("blackWater", "main", 0.08)], batteries: [bank("house")] },
+  },
+  yacht: {
+    hull: "semi-displacement-cruiser",
+    measures: { length: 20, beam: 5.4, draft: 1.5 },
+    data: {
+      engines: [engine("port"), engine("starboard")],
+      generators: [{ id: "generator1", path: "propulsion.generator1" }],
+      tanks: [...[1, 2, 3, 4].map((n) => tank("fuel", `fuel${n}`, 0.6)), tank("freshWater", "freshWaterPort", 0.7), tank("freshWater", "freshWaterStarboard", 0.7), tank("wasteWater", "wasteWater", 0.35), tank("blackWater", "blackWater", 0.2)],
+      batteries: [bank("house"), bank("start")],
+    },
+  },
+  catamaran: {
+    hull: "catamaran",
+    data: { engines: [engine("port", { kind: "inboard" }), engine("starboard", { kind: "inboard" })], tanks: [tank("fuel", "port", 0.2), tank("fuel", "starboard", 0.2), tank("freshWater", "port", 0.25), tank("freshWater", "starboard", 0.25)], batteries: [bank("house")] },
+  },
+};
+
+/** One of the boats as a plan with nothing on it, or with the engines her hull type comes with, and what her data has. */
+function boat(name: keyof typeof BOATS, engines = 0) {
+  const { hull, measures, data } = BOATS[name];
+  const basics = { ...vesselDefaults(hull), ...measures };
+  const plan = vesselPlan({ ...basics, engines: engines || 0 });
+  return { plan, spec: plan.vessel, details: details(data) };
+}
+
+/** A plan with what a placing adds and moves, and her recipe with her outboards counted. */
+function landed(plan: Building & { vessel: VesselSpec }, placing: Placing): Building & { vessel: VesselSpec } {
+  const out = structuredClone(plan);
+  for (const f of out.floors) {
+    for (const it of f.furniture) Object.assign(it, placing.moved.find((m) => m.item === it.id)?.fix);
+    f.furniture.push(...placing.added.filter((a) => a.floor === f.id).map((a) => a.item));
+  }
+  if (placing.outboards !== undefined) out.vessel.outboards = placing.outboards;
+  return out;
+}
+
+test("a tank's box holds what it is to hold, in every shape it is tried in; the first is the library's own shape", () => {
+  for (const volume of [0.02, 0.1, 0.615, 3]) {
+    const shapes = tankShapes(volume);
+    assert.equal(shapes.length, 15);
+    for (const [w, d, h] of shapes) assert.ok(Math.abs(w * d * h - volume) / volume < 1e-3, `${volume}: ${w} x ${d} x ${h}`);
+    assert.equal(new Set(shapes.map((s) => s.join())).size, 15, "each its own shape");
+  }
+  assert.deepEqual(tankShapes(0.1)[0], [1, 0.5, 0.2]);
+  assert.deepEqual(tankShapes(0.8)[0], [2, 1, 0.4]);
+});
+
+test("each of five boats lands with nothing left off and nothing for the placement check to say: tanks under her sole, a pair side by side, her engines where the wizard beds them", () => {
+  for (const name of Object.keys(BOATS)) {
+    const { plan, spec, details: d } = boat(name);
+    const chosen = chooseItems(d, spec, designFloat(spec).volume);
+    const placing = placeItems(plan, spec, chosen);
+    assert.deepEqual(placing.left, [], `${name}: nothing is left off`);
+    assert.equal(placing.added.length, chosen.length, name);
+    const after = landed(plan, placing);
+    assert.deepEqual(vesselCheck(after, after.vessel), [], `${name}: the placement check has nothing to say`);
+    const bilge = plan.floors.find((f) => f.id === "deck_bilge")!;
+    for (const a of placing.added) {
+      assert.equal(a.item.id, itemFor(a.thing), a.thing);
+      const kind = RECORDS[a.item.type.slice(MARINE.length)].kind;
+      if (kind !== "tank") continue;
+      assert.equal(a.floor, "deck_bilge", `${name}: ${a.thing} is on her bilge level`);
+      assert.ok((a.item.mount_y ?? 0) + a.item.h <= bilge.height + 1e-9, `${name}: ${a.thing} is wholly under her sole`);
+      const held = chosen.find((c) => c.thing === a.thing)!.volume!;
+      assert.ok(Math.abs(a.item.w * a.item.d * a.item.h - held) / held < 1e-3, `${name}: ${a.thing} holds what her data says`);
+    }
+    // her engines stand where the wizard beds as many on this hull
+    const engines = d.engines.filter((e) => e.kind !== "outboard");
+    if (engines.length) {
+      const bedded = vesselPlan({ ...vesselDefaults(BOATS[name].hull), ...BOATS[name].measures, engine: "inboard", engines: engines.length }).floors.flatMap((f) => f.furniture);
+      const mine = placing.added.filter((a) => a.thing.startsWith("propulsion.") && a.item.type.includes("inboard"));
+      assert.deepEqual(mine.map((a) => [a.item.x, a.item.z, a.item.mount_y ?? 0]).sort(), bedded.map((it) => [it.x, it.z, it.mount_y ?? 0]).sort(), `${name}: her engines`);
+    }
+  }
+});
+
+test("a pair named port and starboard stands each on its side, the one the other's mirror; one tank alone stands at her centre of buoyancy", () => {
+  const at = (name: keyof typeof BOATS) => {
+    const { plan, spec, details: d } = boat(name);
+    return { spec, on: new Map(placeItems(plan, spec, chooseItems(d, spec, designFloat(spec).volume)).added.map((a) => [a.thing, a.item])) };
+  };
+  const cruiser = at("cruiser");
+  const [port, starboard] = [cruiser.on.get("tanks.fuel.port")!, cruiser.on.get("tanks.fuel.starboard")!];
+  assert.ok(port.z + port.d / 2 <= 1e-9 && starboard.z - starboard.d / 2 >= -1e-9, "each wholly on its side");
+  assert.deepEqual([starboard.x, starboard.z, starboard.w, starboard.d, starboard.h], [port.x, -port.z, port.w, port.d, port.h]);
+  const yacht = at("yacht");
+  const [wp, ws] = [yacht.on.get("tanks.freshWater.freshWaterPort")!, yacht.on.get("tanks.freshWater.freshWaterStarboard")!];
+  assert.deepEqual([ws.x, ws.z], [wp.x, -wp.z]);
+  assert.ok(wp.z < 0);
+  // her largest tanks are nearest her centre of buoyancy, and her tanks' weight, full, lies near it along her
+  const { lcb, lwl } = designFloat(yacht.spec);
+  assert.ok(Math.abs(wp.x - lcb) < lwl / 40, `${wp.x} against ${lcb}`);
+  const tanks = [...yacht.on.values()].filter((it) => it.type.includes("tank"));
+  const [mass, moment] = tanks.reduce(([m, mx], it) => [m + componentMass(it)!, mx + componentMass(it)! * (it.x - lcb)], [0, 0]);
+  assert.ok(Math.abs(moment / mass) < lwl / 20, `her tanks' weight lies ${moment / mass} m from her centre of buoyancy`);
+  // a catamaran's pair stands one in each hull, on its centre line
+  const cat = at("catamaran");
+  const [cp, cs] = [cat.on.get("tanks.freshWater.port")!, cat.on.get("tanks.freshWater.starboard")!];
+  assert.deepEqual([cs.x, cs.z], [cp.x, -cp.z]);
+  assert.ok(cp.z < -1, "in her port hull");
+  const open = at("open");
+  const fuel = open.on.get("tanks.fuel.main")!;
+  assert.ok(Math.abs(fuel.x - designFloat(open.spec).lcb) < designFloat(open.spec).lwl / 40 && fuel.z === 0);
+});
+
+test("a tank that stands nowhere under her sole is left off and named, its box no smaller; the rest still land", () => {
+  const { plan, spec, details: d } = boat("open");
+  const chosen = chooseItems({ ...d, tanks: [...d.tanks, tank("freshWater", "huge", 1.2)] }, spec, designFloat(spec).volume);
+  const placing = placeItems(plan, spec, chosen);
+  assert.deepEqual(placing.left.map((c) => c.thing), ["tanks.freshWater.huge"]);
+  assert.equal(placing.added.length, chosen.length - 1);
+  assert.deepEqual(vesselCheck(landed(plan, placing), landed(plan, placing).vessel), []);
+  // nothing is put where another thing of the level is, over it or under it
+  const boxes = placing.added.filter((a) => a.floor === "deck_bilge").map((a) => a.item);
+  for (const a of boxes) for (const b of boxes) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 - 1e-9 || Math.abs(a.z - b.z) >= (a.d + b.d) / 2 - 1e-9, `${a.id} and ${b.id}`);
+});
+
+test("outboards hang on her transom's mounts, shared out again with those she has; one more than her transom takes is left off", () => {
+  // an open boat with nothing on her: two from her data hang where the wizard hangs two, port and starboard by their keys
+  const { plan, spec } = boat("open");
+  const two = chooseItems(details({ engines: [engine("starboard", { kind: "outboard" }), engine("port", { kind: "outboard" })] }), spec, 1);
+  const placing = placeItems(plan, spec, two);
+  assert.equal(placing.outboards, 2);
+  const wizard = vesselPlan({ ...vesselDefaults("fishing-boat-6.5m"), engines: 2 }).floors.flatMap((f) => f.furniture);
+  const hung = new Map(placing.added.map((a) => [a.thing, a.item]));
+  assert.deepEqual([hung.get("propulsion.port"), hung.get("propulsion.starboard")].map((it) => [it!.x, it!.z, it!.mount_y]), wizard.sort((a, b) => a.z - b.z).map((it) => [it.x, it.z, it.mount_y]));
+  assert.ok(hung.get("propulsion.port")!.z < 0);
+  assert.ok(placing.added.every((a) => a.floor === "deck_sole"));
+  assert.deepEqual(vesselCheck(landed(plan, placing), landed(plan, placing).vessel), []);
+
+  // one on her plan already and one more from her data: her transom is cut for two, and the one she has moves over
+  const one = vesselPlan({ ...vesselDefaults("fishing-boat-6.5m"), engines: 1 });
+  const more = placeItems(one, one.vessel, chooseItems(details({ engines: [engine("starboard", { kind: "outboard" })] }), one.vessel, 1));
+  assert.equal(more.outboards, 2);
+  assert.equal(more.added.length, 1);
+  assert.deepEqual(more.moved.map((m) => m.item), [one.floors.flatMap((f) => f.furniture)[0].id]);
+  assert.ok(more.moved[0].fix.z! < 0 && more.added[0].item.z > 0, "hers to port, the one added to starboard as its key says");
+  assert.deepEqual(vesselCheck(landed(one, more), landed(one, more).vessel), []);
+  assert.deepEqual(vesselCheck(one, one.vessel), [], "the plan itself is as it was");
+
+  // more than her transom takes
+  const room = outboardRoom(spec);
+  const many = placeItems(plan, spec, chooseItems(details({ engines: Array.from({ length: room + 1 }, (_, i) => engine(`e${i}`, { kind: "outboard" })) }), spec, 1));
+  assert.equal(many.outboards, room);
+  assert.equal(many.added.length, room);
+  assert.equal(many.left.length, 1);
+});
+
+test("what is on her plan is stood clear of: an engine from her data beside the one she has, a tank clear of both", () => {
+  const { spec, details: d } = boat("cruiser");
+  const plan = vesselPlan({ ...vesselDefaults("planing-cruiser"), engines: 1 });
+  const before = JSON.stringify(plan);
+  const placing = placeItems(plan, spec, chooseItems({ ...d, engines: [engine("starboard")] }, spec, designFloat(spec).volume));
+  assert.equal(JSON.stringify(plan), before, "placing changes nothing of her plan");
+  assert.deepEqual(placing.left, []);
+  assert.deepEqual(vesselCheck(landed(plan, placing), landed(plan, placing).vessel), []);
+  assert.deepEqual(placeItems(plan, spec, []), { added: [], moved: [], left: [] });
+  assert.equal(placeItems({ floors: [] }, spec, chooseItems(d, spec, 9)).left.length, 7, "a plan with no level has no place for anything");
 });

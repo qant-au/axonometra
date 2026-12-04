@@ -19,9 +19,14 @@
 // (schemas/groups/propulsion.json), so from a Signal K server those are always the smallest; no figure is read out
 // of a name or a description. An engine is an outboard only where her data says so.
 
+import { bodyRange, halfAt, sheerAt } from "../hull/sections.ts";
+import type { Floor, Furniture } from "../model.ts";
 import type { EngineDetails, TankDetails, TankFluid, VesselDetails } from "../wizard/details.ts";
 import { engineItem } from "../wizard/equipment.ts";
-import { RECORDS, type ComponentKind } from "./components.ts";
+import { clash, designFloat, placer, vesselCheck, type Box, type Fix } from "./check.ts";
+import { MARINE, RECORDS, TANK_SIZE, componentMass, recordOf, type ComponentKind } from "./components.ts";
+import { sideSaid } from "./keys.ts";
+import { outboardRoom, vesselShells } from "./shell.ts";
 import type { VesselSpec } from "./spec.ts";
 
 export type Gallon = "us" | "imperial";
@@ -125,5 +130,203 @@ export function chooseItems(details: VesselDetails, spec: VesselSpec, displaced:
   for (const g of details.generators) out.push({ thing: g.path ?? `propulsion.${g.id}`, name: g.name, kind: "generator", item: nearest(generators, kw, g.power && g.power / 1000), notes: g.power ? [] : ["smallest"] });
   const batteries = ranked("battery", energy);
   for (const b of details.batteries) out.push({ thing: b.path ?? `electrical.batteries.${b.id}`, name: b.name, kind: "battery", item: nearest(batteries, energy, b.capacity), notes: b.capacity ? [] : ["smallest"] });
+  return out;
+}
+
+// ——— a place for each ———
+//
+// Where what is added goes, each where the placement check (check.ts) has nothing to say of it, by the check's own
+// rules. An outboard hangs on her transom's mounts, which are shared out again among all she then has. An inboard
+// stands where the first-run wizard beds one (wizard/equipment.ts): on her bilge level a quarter of her length from
+// her stern, abreast, on her bottom; or the nearest place to that which stands. A tank stands on her bilge level, as
+// low as her bottom lets it and wholly under her sole, a tank whose key says port or starboard wholly on that side.
+// Her tanks are kept about her centre of buoyancy, since what is in a tank comes and goes and the rest of her load
+// does not: the largest first, each to the side of that centre that brings their weight, full, back towards it, and
+// no further from it than it must go. One of a pair goes as near its hull's centre line as it stands, and the other
+// balances it. A tank's box holds what her data says and
+// is never made smaller to fit: it is tried flatter, taller and narrower at that volume, and one that stands nowhere
+// is left off and named. A generator and a battery stand clear of all those, as near her engines as they stand, under
+// her sole or else on it. The order of all this, and the shapes a tank is tried in, are the planner's own.
+
+type Size = [number, number, number];
+
+/** How finely places are tried: along her length, and to each side of a hull's centre line. */
+const ALONG = 48;
+const ACROSS = 6;
+const mm = (v: number) => Math.round(v * 1000) / 1000;
+
+/** The id of the item added for a thing of her data: by it, the thing is known to be on her plan when it is read again. */
+export const itemFor = (thing: string): string => `furniture_sk_${thing.replace(/[^A-Za-z0-9]+/g, "_")}`;
+
+/**
+ * The boxes a tank of this volume is tried in (m): the library's own proportions first, then flatter and taller, each
+ * also narrower and longer. Every one holds the volume, to within its height's last tenth of a millimetre.
+ */
+export function tankShapes(volume: number): Size[] {
+  const k = Math.cbrt(volume / (TANK_SIZE[0] * TANK_SIZE[1] * TANK_SIZE[2]));
+  return [1, 0.7, 1.5, 0.5, 2].flatMap((tall) =>
+    [1, 1.5, 2].map((long): Size => {
+      const [w, d] = [mm((k * TANK_SIZE[0] * long) / Math.sqrt(tall)), mm((k * TANK_SIZE[1]) / long / Math.sqrt(tall))];
+      return [w, d, Math.round((volume / (w * d)) * 1e4) / 1e4];
+    }),
+  );
+}
+
+interface Spot {
+  x: number;
+  z: number;
+  /** The hull it is in, and which side of that hull's centre line: -1 to port, 1 to starboard, 0 on it. */
+  hull: number;
+  side: number;
+}
+
+export interface Placing {
+  /** What is added: the thing of her data, the level it stands on, and the item. */
+  added: { thing: string; floor: string; item: Furniture }[];
+  /** Outboards on her plan that move along her transom to share it with those added. */
+  moved: { floor: string; item: string; fix: Fix }[];
+  /** What has no place on her. */
+  left: Chosen[];
+  /** How many outboards her transom is then cut for; absent where no outboard is added. */
+  outboards?: number;
+}
+
+/**
+ * A place on her plan for each chosen thing, none of which is on it yet. Nothing of the plan is changed: what is to
+ * be added and moved is the answer.
+ */
+export function placeItems(building: unknown, spec: VesselSpec, chosen: readonly Chosen[]): Placing {
+  const floors = (building as { floors?: Floor[] } | null)?.floors ?? [];
+  const out: Placing = { added: [], moved: [], left: [] };
+  if (!floors.length) return { ...out, left: [...chosen] };
+  const low = [...floors].sort((a, b) => a.elevation - b.elevation);
+  const bilge = floors.find((f) => f.id === "deck_bilge") ?? low[0];
+  const sole = floors.find((f) => f.id === "deck_sole") ?? low[1] ?? bilge;
+  const shells = vesselShells(spec);
+  const record = (c: Chosen) => RECORDS[c.item!];
+  const make = (c: Chosen, [w, d, h]: Size, at: Partial<Furniture>): Furniture => ({ id: itemFor(c.thing), type: MARINE + c.item, x: 0, z: 0, rotation: 0, w, d, h, variant: null, ...(c.name ? { name: c.name } : {}), ...at });
+
+  // her outboards first: those added wait astern of her, in the order of their sides, and the check hangs each on
+  // its mount with those she has
+  const hangs = chosen.filter((c) => record(c).mount === "transom");
+  let stage = floors;
+  let hung = spec;
+  if (hangs.length) {
+    const onPlan = floors.reduce((n, f) => n + f.furniture.filter((it) => recordOf(it.type)?.mount === "transom").length, 0);
+    out.outboards = Math.min(onPlan + hangs.length, outboardRoom(spec));
+    hung = { ...spec, outboards: out.outboards };
+    const [aft] = bodyRange(shells[0].open.inner);
+    const waiting = hangs.map((c, i) => make(c, record(c).size!, { x: aft - 10, z: sideSaid(c.thing) * 100 + i * 0.01 }));
+    const trial = floors.map((f) => (f === sole ? { ...f, furniture: [...f.furniture, ...waiting] } : f));
+    const fixes = new Map(vesselCheck({ floors: trial }, hung).flatMap((f) => (f.problem === "mount" ? [[f.item, f] as const] : [])));
+    waiting.forEach((item, i) => {
+      const fix = fixes.get(item.id)?.fix;
+      if (fix) out.added.push({ thing: hangs[i].thing, floor: sole.id, item: { ...item, ...fix } });
+      else out.left.push(hangs[i]);
+    });
+    for (const [id, f] of fixes) if (f.fix && !waiting.some((w) => w.id === id)) out.moved.push({ floor: f.floor, item: id, fix: f.fix });
+    stage = floors.map((f) => ({
+      ...f,
+      furniture: [...f.furniture.map((it) => ({ ...it, ...out.moved.find((m) => m.item === it.id)?.fix })), ...out.added.filter((a) => a.floor === f.id).map((a) => a.item)],
+    }));
+  }
+
+  // the places that are tried: a grid over each hull, and what a search adds of its own
+  const grid: Spot[] = shells.flatMap((shell, hull) => {
+    const [aft, fore] = bodyRange(shell.open.inner);
+    const xs = Array.from({ length: ALONG + 1 }, (_, i) => aft + ((fore - aft) * i) / ALONG);
+    const half = Math.max(...xs.map((x) => halfAt(shell.open.inner, x, sheerAt(shell.open.inner, x) ?? 0) ?? 0));
+    return xs.flatMap((x) => Array.from({ length: 2 * ACROSS + 1 }, (_, j): Spot => ({ x: mm(x), z: mm(shell.center + ((j - ACROSS) * half) / ACROSS), hull, side: Math.sign(j - ACROSS) })));
+  });
+  const at = placer({ floors: stage }, hung);
+  // the check holds two things apart only where their heights meet. Here nothing is put over or under another thing
+  // of its level: each is held against the others as if all reached from her bottom to her deck
+  const column = (item: Pick<Furniture, "x" | "z" | "w" | "d" | "rotation">): Box => ({ x: item.x, z: item.z, w: item.w, d: item.d, rotation: item.rotation, y: 0, h: 1 });
+  const columns = new Map(stage.map((f) => [f.id, f.furniture.filter((it) => recordOf(it.type)).map(column)]));
+  /**
+   * The first place a thing stands, of its sizes in order and on these levels in order: of the grid's places and
+   * `more`, the one that costs least. A thing whose key says a side is tried on that side only: in the hull on that
+   * side of a boat with several, wholly to that side of the centre line of a boat with one.
+   */
+  const find = (c: Chosen, sizes: Size[], levels: Floor[], cost: (spot: Spot, size: Size) => number, more: Spot[] = []): { floor: Floor; item: Furniture } | null => {
+    const said = sideSaid(c.thing);
+    for (const floor of levels)
+      for (const size of sizes) {
+        // on a boat with one hull, also hard against her centre line on its side: a pair then stands side by side
+        const inner = said && shells.length === 1 ? grid.filter((s) => !s.side).map((s): Spot => ({ ...s, z: mm(s.z + (said * Math.ceil(size[1] * 500)) / 1000), side: said })) : [];
+        const spots = [...more, ...inner, ...grid]
+          .filter((s) => !said || (shells.length > 1 ? Math.sign(shells[s.hull].center) === said : s.side === said && Math.abs(s.z - shells[0].center) >= size[1] / 2 - 1e-9))
+          .map((s) => ({ s, cost: cost(s, size) }))
+          .sort((a, b) => a.cost - b.cost);
+        for (const { s } of spots) {
+          const item = make(c, size, { x: s.x, z: s.z });
+          if (columns.get(floor.id)!.some((other) => clash(column(item), other))) continue;
+          const lift = at.lift(floor, item);
+          if (lift === null) continue;
+          // the check lets a thing stand on her bottom wherever that is inside her, which forward and aft of her sole
+          // is above it. Here, what is put under her sole stays under it, but that an engine or a generator on its
+          // bed may stand up through it; and on any other level a thing stands on the level itself
+          if (floor === bilge && bilge !== sole ? lift + (record(c).mount === "bed" ? 0 : size[2]) > floor.height + (record(c).mount === "bed" ? -1e-9 : 1e-9) : lift > 0) continue;
+          if (lift) item.mount_y = lift;
+          at.add(floor, item);
+          columns.get(floor.id)!.push(column(item));
+          return { floor, item };
+        }
+      }
+    return null;
+  };
+  const land = (c: Chosen, found: { floor: Floor; item: Furniture } | null) => {
+    if (found) out.added.push({ thing: c.thing, floor: found.floor.id, item: found.item });
+    else out.left.push(c);
+    return found;
+  };
+  const near = (x: number, z: number) => (s: Spot) => Math.hypot(s.x - x, s.z - z);
+
+  // her inboards, shared out over her hulls and abreast, where the wizard beds them
+  const inboards = chosen.filter((c) => c.kind === "engine" && record(c).mount === "bed");
+  shells.forEach((shell, hull) => {
+    const mine = inboards.filter((_, i) => i % shells.length === hull);
+    const [aft, fore] = bodyRange(shell.open.inner);
+    const x = mm(aft + 0.25 * (fore - aft));
+    mine.forEach((c, i) => {
+      const size = record(c).size!;
+      const z = mm(shell.center + (i - (mine.length - 1) / 2) * 2 * size[1]);
+      land(c, find(c, [size], [bilge], near(x, z), [{ x, z, hull, side: Math.sign(z - shell.center) }]));
+    });
+  });
+
+  // her tanks, the largest first, each where it leaves their weight nearest her centre of buoyancy
+  const { lcb, lwl, bwl } = designFloat(spec, shells);
+  let [alongHer, acrossHer] = [0, 0];
+  const weigh = (item: Furniture) => {
+    const mass = componentMass(item) ?? 0;
+    alongHer += mass * (item.x - lcb);
+    acrossHer += mass * item.z;
+  };
+  for (const f of stage) for (const it of f.furniture) if (recordOf(it.type)?.kind === "tank") weigh(it);
+  const volume = (c: Chosen) => c.volume ?? TANK_SIZE[0] * TANK_SIZE[1] * TANK_SIZE[2];
+  const tanks = chosen.filter((c) => c.kind === "tank").sort((a, b) => volume(b) - volume(a));
+  for (const c of tanks) {
+    const said = sideSaid(c.thing);
+    const found = land(
+      c,
+      find(c, tankShapes(volume(c)), [bilge], (s, [w, d, h]) => {
+        const mass = componentMass({ type: MARINE + c.item, w, d, h }) ?? 0;
+        // how far off balance it leaves them and how far from her centre of buoyancy it is, which together are least
+        // on the side that brings their weight back and no further out than brings it back; of equals the nearest
+        const [dx, dz] = [mass * (s.x - lcb), mass * s.z];
+        const along = (Math.abs(alongHer + dx) + Math.abs(dx)) / lwl;
+        // one of a pair is balanced by the other: it goes as near its own hull's centre line as it stands
+        const across = (said ? mass * Math.abs(s.z - (shells.length > 1 ? shells[s.hull].center : 0)) : Math.abs(acrossHer + dz) + Math.abs(dz)) / bwl;
+        return along + across + 1e-6 * (Math.abs(dx) / lwl + Math.abs(dz) / bwl);
+      }),
+    );
+    if (found) weigh(found.item);
+  }
+
+  // generators and batteries, as near her engines as they stand: under her sole, else on it
+  const engines = [...stage.flatMap((f) => f.furniture), ...out.added.map((a) => a.item)].filter((it) => recordOf(it.type)?.kind === "engine" && recordOf(it.type)?.mount === "bed");
+  const machinery = engines.length ? engines.reduce((sum, it) => sum + it.x, 0) / engines.length : lcb;
+  for (const c of chosen.filter((c) => c.kind === "generator" || c.kind === "battery")) land(c, find(c, [record(c).size!], [bilge, sole], near(machinery, shells[0].center)));
   return out;
 }

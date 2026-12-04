@@ -97,7 +97,7 @@ test("link: a battery takes its charge and its current, each where her data has 
   const states = data("electrical.batteries.house.capacity.stateOfCharge", "electrical.batteries.house.current", "electrical.batteries.house.voltage", "electrical.batteries.start.current");
   assert.deepEqual(told(b, states), ["house.charge = sensor.sk_electrical_batteries_house_capacity_state_of_charge", "house.charging = sensor.sk_electrical_batteries_house_current", "start.charging = sensor.sk_electrical_batteries_start_current"]);
   // a voltage alone is no reading an item takes
-  assert.deepEqual(proposeLinks(b, data("electrical.batteries.house.voltage")), { links: [], open: [0, 0].map((_, i) => ({ floor: b.floors[0].id, item: ["house", "start"][i] })) });
+  assert.deepEqual(proposeLinks(b, data("electrical.batteries.house.voltage")), { links: [], open: [0, 0].map((_, i) => ({ floor: b.floors[0].id, item: ["house", "start"][i] })), of: {} });
 });
 
 test("link: a link already made is kept, its thing is its item's, and no thing is given twice", () => {
@@ -121,16 +121,17 @@ test("link: a link already made is kept, its thing is its item's, and no thing i
   assert.deepEqual(binds.port, { running: "binary_sensor.sk_propulsion_wing_running" });
   assert.deepEqual(binds.bank, { charging: "sensor.sk_electrical_batteries_start_current", charge: "sensor.sk_electrical_batteries_start_capacity_state_of_charge" });
   assert.deepEqual(binds.tank, { level: "sensor.dipstick" });
-  assert.deepEqual(proposeLinks(b, states), { links: [], open: [] });
+  // and the proposal says which thing of hers each item is, by a link made by hand as by one written here
+  assert.deepEqual(proposeLinks(b, states), { links: [], open: [], of: { port: "propulsion.wing", stbd: "propulsion.starboard", mid: "propulsion.port", bank: "electrical.batteries.start", other: "electrical.batteries.house" } });
 });
 
 test("link: nothing is proposed from nothing", () => {
   const b = plan([["tank", "fuel_tank_diesel"]]);
-  assert.deepEqual(proposeLinks(b, {}), { links: [], open: [{ floor: b.floors[0].id, item: "tank" }] });
+  assert.deepEqual(proposeLinks(b, {}), { links: [], open: [{ floor: b.floors[0].id, item: "tank" }], of: {} });
   // a host's other entities are none of her data
   assert.deepEqual(proposeLinks(b, { "sensor.fuel": { attributes: { unit_of_measurement: "%" } }, "sensor.gone": undefined }).links, []);
-  assert.deepEqual(proposeLinks(vesselBuilding(spec), data("tanks.fuel.0.currentLevel")), { links: [], open: [] });
-  assert.deepEqual(proposeLinks(null, data("tanks.fuel.0.currentLevel")), { links: [], open: [] });
+  assert.deepEqual(proposeLinks(vesselBuilding(spec), data("tanks.fuel.0.currentLevel")), { links: [], open: [], of: {} });
+  assert.deepEqual(proposeLinks(null, data("tanks.fuel.0.currentLevel")), { links: [], open: [], of: {} });
 });
 
 test("link: the signals the host makes of her stream are the ones linked, a worked-out level and what says an engine runs among them", () => {

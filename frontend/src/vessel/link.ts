@@ -30,9 +30,11 @@ export interface Links {
   links: Link[];
   /** The items that take a reading and are left with none: nothing of her data is theirs. */
   open: { floor: string; item: string }[];
+  /** The thing of her data each item is, by a link made before or one proposed here: by the item's id. */
+  of: Record<string, string>;
 }
 
-type States = Record<string, Pick<HassEntity, "attributes"> | undefined>;
+export type States = Record<string, Pick<HassEntity, "attributes"> | undefined>;
 
 /** What of her data an item can be linked to: a tank with a level, what says whether it runs, a battery with its charge or its current. */
 const THING = /^(?:(tanks\.[^.]+\.[^.]+)\.currentLevel|(propulsion\.[^.]+)|(electrical\.batteries\.[^.]+)\.(?:capacity\.stateOfCharge|current))$/;
@@ -45,11 +47,8 @@ function fits(record: ComponentRecord, thing: string): boolean {
   return propulsionKind(thing) === (record.kind === "generator" ? "generator" : "engine");
 }
 
-/**
- * The links her data has for a plan's marine items: for each slot that has none, the signal of its item's thing. A
- * link already made is kept and its thing is the item's, so a second slot of that item takes the same thing's reading.
- */
-export function proposeLinks(building: unknown, states: States): Links {
+/** Her data's signals: the signal of each path, and the path of each signal. */
+export function herSignals(states: States): { signal: Map<string, string>; path: Map<string, string> } {
   const signal = new Map<string, string>();
   const path = new Map<string, string>();
   for (const [id, st] of Object.entries(states)) {
@@ -58,6 +57,20 @@ export function proposeLinks(building: unknown, states: States): Links {
     signal.set(p, id);
     path.set(id, p);
   }
+  return { signal, path };
+}
+
+/** An item's links to a thing of her data: for each of its record's slots, the signal her data has for it. */
+export function bindsOf(record: ComponentRecord, thing: string, signal: ReadonlyMap<string, string>): Record<string, string> {
+  return Object.fromEntries(slotsOf(record).flatMap((slot) => (signal.has(thing + SLOT_READING[slot]) ? [[slot, signal.get(thing + SLOT_READING[slot])!]] : [])));
+}
+
+/**
+ * The links her data has for a plan's marine items: for each slot that has none, the signal of its item's thing. A
+ * link already made is kept and its thing is the item's, so a second slot of that item takes the same thing's reading.
+ */
+export function proposeLinks(building: unknown, states: States): Links {
+  const { signal, path } = herSignals(states);
   const things = [...new Set([...signal.keys()].flatMap((p) => THING.exec(p)?.slice(1).find(Boolean) ?? []))].sort((a, b) => sideSaid(a) - sideSaid(b) || a.localeCompare(b, "en", { numeric: true }));
 
   interface Placed {
@@ -104,7 +117,7 @@ export function proposeLinks(building: unknown, states: States): Links {
     }
     if (links.length === before && !p.slots.some((slot) => p.item.binds?.[slot])) open.push({ floor: p.floor.id, item: p.item.id });
   }
-  return { links, open };
+  return { links, open, of: Object.fromEntries(placed.flatMap((p) => (p.thing ? [[p.item.id, p.thing]] : []))) };
 }
 
 /** Write links into a plan: each item's slot takes its signal, and its other links stay. */
